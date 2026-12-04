@@ -31,7 +31,7 @@ jobs:
 
       - name: Download and repack kernel binaries
         env:
-          UPSTREAM_TAG: v26.4.25
+          UPSTREAM_TAG: v26.4.25  # 与 Xray-core v1.0.0 对应
         run: |
           set -eu
           mkdir -p dist
