@@ -1,13 +1,13 @@
 {
-  "version": "v1.0.0",
+  "version": "v1.0.1",
   "assets": {
-    "linux-amd64": "https://github.com/Mr-huzhifei/vpn/releases/download/v1.0.0/huzf-linux-amd64.tar.gz",
-    "linux-arm64": "https://github.com/Mr-huzhifei/vpn/releases/download/v1.0.0/huzf-linux-arm64.tar.gz",
-    "linux-armv7": "https://github.com/Mr-huzhifei/vpn/releases/download/v1.0.0/huzf-linux-armv7.tar.gz",
-    "linux-armv6": "https://github.com/Mr-huzhifei/vpn/releases/download/v1.0.0/huzf-linux-armv6.tar.gz",
-    "linux-armv5": "https://github.com/Mr-huzhifei/vpn/releases/download/v1.0.0/huzf-linux-armv5.tar.gz",
-    "linux-386": "https://github.com/Mr-huzhifei/vpn/releases/download/v1.0.0/huzf-linux-386.tar.gz",
-    "linux-s390x": "https://github.com/Mr-huzhifei/vpn/releases/download/v1.0.0/huzf-linux-s390x.tar.gz",
-    "windows-amd64": "https://github.com/Mr-huzhifei/vpn/releases/download/v1.0.0/huzf-windows-amd64.zip"
+    "linux-amd64": "https://github.com/Mr-huzhifei/vpn/releases/download/v1.0.1/huzf-linux-amd64.tar.gz",
+    "linux-arm64": "https://github.com/Mr-huzhifei/vpn/releases/download/v1.0.1/huzf-linux-arm64.tar.gz",
+    "linux-armv7": "https://github.com/Mr-huzhifei/vpn/releases/download/v1.0.1/huzf-linux-armv7.tar.gz",
+    "linux-armv6": "https://github.com/Mr-huzhifei/vpn/releases/download/v1.0.1/huzf-linux-armv6.tar.gz",
+    "linux-armv5": "https://github.com/Mr-huzhifei/vpn/releases/download/v1.0.1/huzf-linux-armv5.tar.gz",
+    "linux-386": "https://github.com/Mr-huzhifei/vpn/releases/download/v1.0.1/huzf-linux-386.tar.gz",
+    "linux-s390x": "https://github.com/Mr-huzhifei/vpn/releases/download/v1.0.1/huzf-linux-s390x.tar.gz",
+    "windows-amd64": "https://github.com/Mr-huzhifei/vpn/releases/download/v1.0.1/huzf-windows-amd64.zip"
   }
 }
