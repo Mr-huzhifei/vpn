@@ -1,0 +1,17 @@
+services:
+  huzf:
+    image: ghcr.io/mr-huzhifei/vpn:${HUZF_TAG:-latest}
+    container_name: huzf
+    # host 网络：面板 2053 / 订阅 2096 直接在宿主机监听，宝塔 Nginx 反代 127.0.0.1:2053 即可。
+    # 入站列表里添加的节点端口（如 10086）自动直通，客户端直连服务器 IP:端口。
+    # 安全收口：防火墙只放行 80/443 与入站端口，封锁 2053/2096 的公网直连。
+    network_mode: host
+    volumes:
+      - ./db/:/etc/x-ui/
+      - ./cert/:/root/cert/
+    environment:
+      TZ: Asia/Shanghai
+      XRAY_VMESS_AEAD_FORCED: "false"
+      XUI_ENABLE_FAIL2BAN: "true"
+    tty: true
+    restart: unless-stopped

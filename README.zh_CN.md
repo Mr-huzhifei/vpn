@@ -1,52 +1,227 @@
-# huzf
+[中文](/README.zh_CN.md) | [English](/README.en_US.md) | [فارسی](/README.fa_IR.md) | [العربية](/README.ar_EG.md) | [Español](/README.es_ES.md) | [Русский](/README.ru_RU.md)
 
-基于 Xray-core 的 Web 管理面板个人定制版。本仓库维护面板源码，登录界面及面板显示名为 **huzf**。
+<p align="center">
+  <img alt="huzf" src="./web/assets/logo.png" width="150">
+</p>
 
-> 个人定制分支。请遵守所在地法律法规，并在部署前自行评估安全性。
+<h1 align="center">huzf · Xray 多协议节点管理面板</h1>
 
-## 仓库与版本
+<p align="center">基于 Go + Xray-core 的 Web 控制面板，用于配置入站、管理客户端、分发订阅与查看流量。</p>
 
-- 作者/维护者：**huzf**。
-- 面板源码仓库：[`Mr-huzhifei/vpn`](https://github.com/Mr-huzhifei/vpn)，`main` 是源码分支。
-- Xray 发行资源仓库：[`Mr-huzhifei/huzf-Xray`](https://github.com/Mr-huzhifei/huzf-Xray)，资源以 `v1.0` Release 发布。
-- 面板当前版本：`v1.0.0`，遵循 SemVer。面板打包发布由 `vX.Y.Z` tag 触发，不以普通 `main` 提交发布 Release。
+[![Release](https://img.shields.io/github/v/release/Mr-huzhifei/vpn?style=flat-square&logo=github)](https://github.com/Mr-huzhifei/vpn/releases)
+[![Build](https://img.shields.io/github/actions/workflow/status/Mr-huzhifei/vpn/release.yml?style=flat-square&logo=githubactions&label=release)](https://github.com/Mr-huzhifei/vpn/actions)
+[![Docker](https://img.shields.io/github/actions/workflow/status/Mr-huzhifei/vpn/docker.yml?style=flat-square&logo=docker&label=docker)](https://github.com/Mr-huzhifei/vpn/actions/workflows/docker.yml)
+[![Go Version](https://img.shields.io/github/go-mod/go-version/Mr-huzhifei/vpn?style=flat-square&logo=go)](#)
+[![License](https://img.shields.io/badge/license-GPLv3-blue?style=flat-square)](https://www.gnu.org/licenses/gpl-3.0.en.html)
 
-## 安装
+> [!IMPORTANT]
+> 本项目仅用于个人学习、组网与合法合规场景，请遵守所在地法律法规，并自行评估部署安全。
+
+---
+
+## ✨ 项目介绍
+
+huzf 是面向 Xray-core 的 Web 管理面板。后端使用 Go（Gin + GORM + SQLite），前端模板通过 `go:embed` 内嵌进单一可执行文件，所以部署只需要一个二进制程序加一个数据库文件。
+
+面板把网页上配置的入站、客户端、路由与出站翻译成 Xray 配置，启动并托管 Xray 进程，再通过 gRPC 拉取流量统计、在线客户端与运行日志。订阅服务（通用链接 / JSON / Clash）与面板同进程运行，按客户端生成订阅内容。
+
+### 核心能力
+
+- **入站协议**：VLESS、VMess、Trojan、Shadowsocks、SOCKS、HTTP、Dokodemo-door、WireGuard、Hysteria2、TUN
+- **传输层**：TCP、mKCP、WebSocket、HTTPUpgrade、XHTTP、gRPC，支持 TLS、REALITY、ECH 与外部代理（External Proxy）
+- **客户端管理**：多客户端、流量配额、到期时间、周期性流量重置、在线状态、单客户端 IP 数限制与 Fail2ban 联动封禁
+- **订阅服务**：独立订阅端口，支持通用链接、JSON、Clash 与自定义订阅页
+- **分流与出站**：路由规则、DNS / FakeDNS、负载均衡；内置 Cloudflare WARP 与 NordVPN 出站配置
+- **Geo 数据**：`geoip.dat` / `geosite.dat` 一键更新，支持自定义 Geo 资源（`ext:` 别名）
+- **面板安全**：TOTP 两步验证、LDAP 认证、登录通知、自定义面板根路径
+- **Telegram Bot**：状态查询、流量提醒、登录通知、数据库定时备份
+- **界面**：13 种语言，亮色 / 暗色主题
+
+---
+
+## 🔑 默认信息
+
+| 配置项 | 默认值 | 说明 |
+| :--- | :--- | :--- |
+| 面板地址 | `http://<服务器IP>:2053/` | 端口与根路径可在面板设置中修改 |
+| 订阅端口 | `2096` | 路径 `/sub/`、`/json/`、`/clash/` |
+| 默认账号 | `admin` | 首次登录后立即修改 |
+| 默认密码 | `admin` | 首次登录后立即修改 |
+| 数据库文件 | `huzf.db` | 旧版 `x-ui.db` 首次启动时自动迁移，原文件保留 |
+| 默认界面语言 | `en-US` | 登录页可切换 13 种语言 |
+
+> 通过 `install.sh` 安装时，脚本会自动生成随机用户名、随机密码和随机面板路径，并引导配置 SSL，最终凭据以安装结束时的输出为准。
+
+---
+
+## 📦 部署方式
+
+### 一、Linux 一键安装（systemd，裸机推荐）
 
 ```bash
 bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.sh)
 ```
 
-安装或升级前，请备份数据库和配置文件。
+指定版本：
 
-## Docker
+```bash
+bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.sh) v1.0.0
+```
+
+脚本会安装 Xray 内核、注册服务并引导配置 SSL。安装目录 `/usr/local/huzf`，数据库 `/etc/x-ui/huzf.db`，日志 `/var/log/x-ui/`。
+
+支持 Debian / Ubuntu、CentOS / Alma / Rocky / Fedora、Arch、Alpine、OpenWRT 等常见发行版。
+
+### 二、Docker 一键部署
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/deploy/docker/install.sh)
+```
+
+可选参数：
+
+```bash
+HUZF_DIR=/opt/huzf HUZF_TAG=latest TZ=Asia/Shanghai \
+  bash <(curl -fsSL https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/deploy/docker/install.sh)
+```
+
+脚本自动安装 Docker 与 Compose 插件、生成 compose、拉取镜像、启动容器并做健康检查。
+
+手动方式：
 
 ```bash
 git clone https://github.com/Mr-huzhifei/vpn.git
-cd huzf-vpn
-docker compose up -d
+cd vpn
+docker compose up -d          # 使用 GHCR 镜像
+docker compose up -d --build  # 从本地源码构建
 ```
 
-## 从源码构建
+`docker run` 方式：
 
-需要 Go 1.26.2 或兼容版本及 CGO 构建工具链：
+```bash
+mkdir -p db cert
+docker run -d \
+  --name huzf \
+  --network host \
+  --restart unless-stopped \
+  -e TZ=Asia/Shanghai \
+  -e XRAY_VMESS_AEAD_FORCED=false \
+  -e XUI_ENABLE_FAIL2BAN=true \
+  -v "$PWD/db/:/etc/x-ui/" \
+  -v "$PWD/cert/:/root/cert/" \
+  ghcr.io/mr-huzhifei/vpn:latest
+```
+
+> 容器内固定 `XUI_BIN_FOLDER=/app/bin`、`XRAY_LOCATION_ASSET=/app/bin`，Xray 配置与 Geo 数据都在该目录。
+
+### 三、宝塔面板 + 反代部署
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/deploy/baota/install.sh)
+```
+
+完整图文步骤见 [deploy/baota/README.md](deploy/baota/README.md)。要点：容器使用 host 网络；宝塔 Nginx 反代 `127.0.0.1:2053`；入站节点端口直连，不经过反代。
+
+### 四、Nginx / Caddy 反代
+
+- Nginx（域名 + Let's Encrypt + WebSocket）：[deploy/nginx](deploy/nginx/README.md)
+- Caddy（自动 HTTPS，配置最短）：[deploy/caddy](deploy/caddy/README.md)
+
+反代只作用于面板端口 2053 与订阅端口 2096，**节点端口不要走反代**。
+
+---
+
+## 🐳 环境变量
+
+| 变量名 | 默认值 | 说明 |
+| :--- | :--- | :--- |
+| `TZ` | `Asia/Shanghai`（compose 中设置） | 容器时区 |
+| `XUI_ENABLE_FAIL2BAN` | `true` | 容器内启动 Fail2ban |
+| `XUI_DB_FOLDER` | `/etc/x-ui` | 数据库目录，文件名为 `huzf.db` |
+| `XUI_LOG_FOLDER` | `/var/log/x-ui` | 日志目录 |
+| `XUI_BIN_FOLDER` | `/app/bin` | Xray 配置与 Geo 数据目录 |
+| `XRAY_BINARY_PATH` | `/usr/local/huzf/bin/xray` | Xray 可执行文件路径 |
+| `XRAY_LOCATION_ASSET` | `/app/bin` | Xray 查找 `geoip.dat` / `geosite.dat` 的目录 |
+| `XUI_LOG_LEVEL` | `info` | `debug` / `info` / `notice` / `warning` / `error` |
+| `XUI_DEBUG` | `false` | 调试模式，从磁盘读取模板与静态资源 |
+| `XRAY_VMESS_AEAD_FORCED` | `false` | 是否强制 VMess AEAD |
+
+---
+
+## 🛠️ 命令行管理（`huzf`）
+
+| 命令 | 作用 |
+| :--- | :--- |
+| `huzf` | 交互式管理菜单 |
+| `huzf start` / `stop` / `restart` | 启动 / 停止 / 重启面板 |
+| `huzf restart-xray` | 只重启 Xray |
+| `huzf status` | 运行状态 |
+| `huzf settings` | 当前端口、路径等设置 |
+| `huzf enable` / `disable` | 开机自启开关 |
+| `huzf log` / `banlog` | 面板日志 / Fail2ban 日志 |
+| `huzf update` / `legacy` | 升级 / 切换历史版本 |
+| `huzf update-all-geofiles` | 更新全部 Geo 数据 |
+| `huzf install` / `uninstall` | 重装 / 卸载 |
+
+---
+
+## 🔐 安全建议
+
+1. 首次登录后立即修改账号密码，并开启 TOTP 两步验证。
+2. 面板端口不要直接暴露公网，使用域名 + HTTPS 反代。
+3. 防火墙只放行 80/443 与业务节点端口，订阅端口按需收口。
+4. 定期备份 `/etc/x-ui/huzf.db`（Docker 为 `./db/huzf.db`）。
+5. 只在可信网络中使用 `XUI_DEBUG=true`。
+
+---
+
+## 🧱 从源码构建
+
+需要 Go 1.26.2 或兼容版本，以及 CGO 构建工具链：
 
 ```bash
 go test ./...
 go build -o huzf main.go
 ```
 
-## 发布流程
+本地调试：
 
-面板与 Xray 内核版本独立：
+```bash
+mkdir -p tmp/bin tmp/data tmp/log
+XUI_DEBUG=true XUI_BIN_FOLDER=tmp/bin XUI_DB_FOLDER=tmp/data XUI_LOG_FOLDER=tmp/log ./huzf
+```
 
-1. 面板：将 `config/version` 与 `VERSION` 更新为相同版本，更新 `version.json` 的版本和各平台 Release 下载地址。
-2. 在 `main` 分支测试后，向 `huzf-vpn` 推送 `vX.Y.Z` tag，GitHub Actions 打包并发布面板。
-3. 内核：在 `huzf-Xray` 更新 `xray-version-list.json`，为各平台上传内核二进制并将所选版本标记为 `current: true`。
-4. 向 `huzf-Xray` 单独推送 `vX.Y.Z` tag 发布内核；此操作不更改面板版本。
+### 目录结构
 
-详细流程见 [`docs/release-process.md`](./docs/release-process.md)。
+```text
+├── config/        # 版本、路径与环境变量
+├── database/      # SQLite 初始化、GORM 模型、旧库迁移
+├── logger/        # 日志缓冲与输出
+├── sub/           # 订阅服务（通用 / JSON / Clash）
+├── util/          # 加密、系统指标、LDAP、通用工具
+├── web/           # 面板服务
+│   ├── controller/  service/  job/  middleware/
+│   ├── html/        # 页面模板
+│   ├── assets/      # 静态资源
+│   └── translation/ # 13 种语言
+└── xray/          # Xray 进程与 gRPC API
+```
 
-## 上游与许可
+---
 
-本项目基于上游开源项目定制，保留上游及第三方组件的版权和许可要求，详见 [`LICENSE`](./LICENSE)。本仓库的界面与命令名称统一为 **huzf**。
+## 📚 文档
+
+- [部署与反代文档](docs/deployment.md)
+- [发布流程](docs/release-process.md)
+- [变更记录](CHANGELOG.md)
+
+---
+
+## 👤 作者与致谢
+
+- 维护者：**huzf** — [@Mr-huzhifei](https://github.com/Mr-huzhifei)
+- 上游项目：[3x-ui](https://github.com/MHSanaei/3x-ui) / [X-UI](https://github.com/vaxilu/x-ui)
+- [Iran v2ray rules](https://github.com/chocolate4u/Iran-v2ray-rules)（GPL-3.0）
+- [Russia v2ray rules](https://github.com/runetfreedom/russia-v2ray-rules-dat)（GPL-3.0）
+
+本项目基于上游开源项目定制，保留上游及第三方组件的版权与许可要求，详见 [LICENSE](LICENSE)。

@@ -1,0 +1,17 @@
+.git
+.gitignore
+.github
+.idea
+.vscode
+node_modules
+*.exe
+*.log
+*.db
+*.db-wal
+*.db-shm
+db/
+cert/
+tmp/
+dist/
+release/
+media/

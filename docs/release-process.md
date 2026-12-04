@@ -2,7 +2,9 @@
 
 The panel and Xray kernel are released from separate repositories. Their semantic versions are independent; both channels may start at `v1.0.0`, but tags are scoped to their respective repository.
 
-## Panel release (`huzf-vpn`)
+## Panel release (`vpn`)
+
+`Mr-huzhifei/vpn` is the production repository and release source. `Mr-huzhifei/huzf-vpn` is the test/staging repository; do not publish production installers from it.
 
 1. Update `config/version` and root `VERSION` to the same numeric version (for example `1.0.1`).
 2. Run `go test ./...`, `bash -n install.sh update.sh huzf.sh`, and `git diff --check`.

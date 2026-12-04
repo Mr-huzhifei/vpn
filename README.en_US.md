@@ -1,0 +1,209 @@
+[中文](/README.zh_CN.md) | [English](/README.en_US.md) | [فارسی](/README.fa_IR.md) | [العربية](/README.ar_EG.md) | [Español](/README.es_ES.md) | [Русский](/README.ru_RU.md)
+
+<p align="center">
+  <img alt="huzf" src="./web/assets/logo.png" width="150">
+</p>
+
+<h1 align="center">huzf · Xray multi-protocol node panel</h1>
+
+<p align="center">A Go + Xray-core web panel for inbound configuration, client management, subscription delivery and traffic monitoring.</p>
+
+[![Release](https://img.shields.io/github/v/release/Mr-huzhifei/vpn?style=flat-square&logo=github)](https://github.com/Mr-huzhifei/vpn/releases)
+[![Build](https://img.shields.io/github/actions/workflow/status/Mr-huzhifei/vpn/release.yml?style=flat-square&logo=githubactions&label=release)](https://github.com/Mr-huzhifei/vpn/actions)
+[![Docker](https://img.shields.io/github/actions/workflow/status/Mr-huzhifei/vpn/docker.yml?style=flat-square&logo=docker&label=docker)](https://github.com/Mr-huzhifei/vpn/actions/workflows/docker.yml)
+[![Go Version](https://img.shields.io/github/go-mod/go-version/Mr-huzhifei/vpn?style=flat-square&logo=go)](#)
+[![License](https://img.shields.io/badge/license-GPLv3-blue?style=flat-square)](https://www.gnu.org/licenses/gpl-3.0.en.html)
+
+> [!IMPORTANT]
+> Intended for personal learning, self-hosted networking and lawful use only. Follow local laws and review your deployment security.
+
+---
+
+## Overview
+
+huzf is a web panel for Xray-core. The backend is Go (Gin + GORM + SQLite), and templates are embedded with `go:embed`, so a deployment needs one binary plus one database file.
+
+The panel translates inbound, client, routing and outbound settings into an Xray config, supervises the Xray process, and reads traffic, online clients and logs over gRPC. The subscription service (plain links, JSON, Clash) runs in the same process.
+
+### Features
+
+- **Inbounds**: VLESS, VMess, Trojan, Shadowsocks, SOCKS, HTTP, Dokodemo-door, WireGuard, Hysteria2, TUN
+- **Transports**: TCP, mKCP, WebSocket, HTTPUpgrade, XHTTP, gRPC; TLS, REALITY, ECH, external proxy
+- **Clients**: multi-client inbounds, traffic quota, expiry, periodic reset, online status, per-client IP limit with Fail2ban
+- **Subscriptions**: dedicated port, plain links, JSON, Clash and a custom subscription page
+- **Routing**: rules, DNS / FakeDNS, balancers; built-in Cloudflare WARP and NordVPN outbounds
+- **Geo data**: one-click `geoip.dat` / `geosite.dat` updates, custom Geo resources (`ext:` alias)
+- **Security**: TOTP 2FA, LDAP, login notifications, custom base path
+- **Telegram bot**: status, traffic alerts, login notices, scheduled DB backups
+- **UI**: 13 languages, light and dark themes
+
+---
+
+## Defaults
+
+| Item | Default |
+| :--- | :--- |
+| Panel URL | `http://<server-ip>:2053/` |
+| Subscription port | `2096` (`/sub/`, `/json/`, `/clash/`) |
+| Username / password | `admin` / `admin` — change immediately |
+| Database file | `huzf.db` (legacy `x-ui.db` is migrated on first start and kept) |
+| UI language | `en-US` (13 languages available) |
+
+> `install.sh` generates a random username, password and panel path, and walks through SSL setup. Use the credentials printed at the end of installation.
+
+---
+
+## Deployment
+
+### 1. Linux one-liner (systemd)
+
+```bash
+bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.sh)
+```
+
+Pin a version:
+
+```bash
+bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.sh) v1.0.0
+```
+
+Install dir `/usr/local/huzf`, database `/etc/x-ui/huzf.db`, logs `/var/log/x-ui/`.
+Supports Debian/Ubuntu, CentOS/Alma/Rocky/Fedora, Arch, Alpine and OpenWRT.
+
+### 2. Docker one-liner
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/deploy/docker/install.sh)
+```
+
+Options:
+
+```bash
+HUZF_DIR=/opt/huzf HUZF_TAG=latest TZ=Asia/Shanghai \
+  bash <(curl -fsSL https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/deploy/docker/install.sh)
+```
+
+The script installs Docker and the Compose plugin, writes the compose file, pulls the image, starts the container and runs a health check.
+
+Manual:
+
+```bash
+git clone https://github.com/Mr-huzhifei/vpn.git
+cd vpn
+docker compose up -d          # GHCR image
+docker compose up -d --build  # build from source
+```
+
+`docker run`:
+
+```bash
+mkdir -p db cert
+docker run -d \
+  --name huzf \
+  --network host \
+  --restart unless-stopped \
+  -e TZ=Asia/Shanghai \
+  -e XRAY_VMESS_AEAD_FORCED=false \
+  -e XUI_ENABLE_FAIL2BAN=true \
+  -v "$PWD/db/:/etc/x-ui/" \
+  -v "$PWD/cert/:/root/cert/" \
+  ghcr.io/mr-huzhifei/vpn:latest
+```
+
+> The image pins `XUI_BIN_FOLDER=/app/bin` and `XRAY_LOCATION_ASSET=/app/bin`; the Xray config and geo data live there.
+
+### 3. Baota panel + reverse proxy
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/deploy/baota/install.sh)
+```
+
+See [deploy/baota/README.md](deploy/baota/README.md). Host networking, Nginx proxies `127.0.0.1:2053`, node ports connect directly.
+
+### 4. Nginx / Caddy
+
+- Nginx (domain + Let's Encrypt + WebSocket): [deploy/nginx](deploy/nginx/README.md)
+- Caddy (automatic HTTPS): [deploy/caddy](deploy/caddy/README.md)
+
+Only ports 2053 and 2096 are proxied. **Never proxy node ports.**
+
+---
+
+## Environment variables
+
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `TZ` | `Asia/Shanghai` | Container timezone |
+| `XUI_ENABLE_FAIL2BAN` | `true` | Start Fail2ban in the container |
+| `XUI_DB_FOLDER` | `/etc/x-ui` | Database directory, file `huzf.db` |
+| `XUI_LOG_FOLDER` | `/var/log/x-ui` | Log directory |
+| `XUI_BIN_FOLDER` | `/app/bin` | Xray config and geo data |
+| `XRAY_BINARY_PATH` | `/usr/local/huzf/bin/xray` | Xray executable |
+| `XRAY_LOCATION_ASSET` | `/app/bin` | Where Xray finds `geoip.dat` / `geosite.dat` |
+| `XUI_LOG_LEVEL` | `info` | `debug` / `info` / `notice` / `warning` / `error` |
+| `XUI_DEBUG` | `false` | Load templates/assets from disk |
+| `XRAY_VMESS_AEAD_FORCED` | `false` | Force VMess AEAD |
+
+---
+
+## CLI (`huzf`)
+
+| Command | Purpose |
+| :--- | :--- |
+| `huzf` | Interactive menu |
+| `huzf start` / `stop` / `restart` | Panel lifecycle |
+| `huzf restart-xray` | Restart Xray only |
+| `huzf status` | Runtime status |
+| `huzf settings` | Current settings |
+| `huzf enable` / `disable` | Autostart |
+| `huzf log` / `banlog` | Panel / Fail2ban logs |
+| `huzf update` / `legacy` | Upgrade / switch version |
+| `huzf update-all-geofiles` | Update geo data |
+| `huzf install` / `uninstall` | Reinstall / uninstall |
+
+---
+
+## Security
+
+1. Change the default credentials and enable TOTP 2FA immediately.
+2. Do not expose the panel port directly; use a domain with HTTPS.
+3. Only allow 80/443 plus node ports in the firewall; restrict the subscription port.
+4. Back up `/etc/x-ui/huzf.db` (Docker: `./db/huzf.db`) regularly.
+5. Only use `XUI_DEBUG=true` on trusted networks.
+
+---
+
+## Build from source
+
+Requires Go 1.26.2 (or compatible) and a CGO toolchain:
+
+```bash
+go test ./...
+go build -o huzf main.go
+```
+
+Local development:
+
+```bash
+mkdir -p tmp/bin tmp/data tmp/log
+XUI_DEBUG=true XUI_BIN_FOLDER=tmp/bin XUI_DB_FOLDER=tmp/data XUI_LOG_FOLDER=tmp/log ./huzf
+```
+
+---
+
+## Docs
+
+- [Deployment and reverse proxy](docs/deployment.md)
+- [Release process](docs/release-process.md)
+- [Changelog](CHANGELOG.md)
+
+---
+
+## Author and credits
+
+- Maintainer: **huzf** — [@Mr-huzhifei](https://github.com/Mr-huzhifei)
+- Upstream: [3x-ui](https://github.com/MHSanaei/3x-ui) / [X-UI](https://github.com/vaxilu/x-ui)
+- [Iran v2ray rules](https://github.com/chocolate4u/Iran-v2ray-rules) (GPL-3.0)
+- [Russia v2ray rules](https://github.com/runetfreedom/russia-v2ray-rules-dat) (GPL-3.0)
+
+See [LICENSE](LICENSE) for upstream and third-party license notices.
