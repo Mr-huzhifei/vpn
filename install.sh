@@ -153,7 +153,8 @@ install_base() {
             zypper refresh && zypper -q install -y cron curl tar timezone socat ca-certificates openssl jq
             ;;
         alpine)
-            apk update && apk add dcron curl tar tzdata socat ca-certificates openssl jq
+            # install.sh 本身是 bash 脚本，Alpine 默认只有 ash，必须先装 bash。
+            apk update && apk add bash dcron curl tar tzdata socat ca-certificates openssl jq coreutils
             ;;
         *)
             apt-get update && apt-get install -y -q cron curl tar tzdata socat ca-certificates openssl jq
@@ -844,7 +845,13 @@ config_after_install() {
                 read -rp "Please set up the panel port: " config_port
                 echo -e "${yellow}Your Panel Port is: ${config_port}${plain}"
             else
-                local config_port=$(shuf -i 1024-62000 -n 1)
+                local config_port
+                # Alpine 的 busybox 早期版本没有 shuf，用 openssl 兜底。
+                if command -v shuf >/dev/null 2>&1; then
+                    config_port=$(shuf -i 1024-62000 -n 1)
+                else
+                    config_port=$(( ( $(od -An -N2 -tu2 /dev/urandom | tr -d ' ') % 60977 ) + 1024 ))
+                fi
                 echo -e "${yellow}Generated random port: ${config_port}${plain}"
             fi
 
