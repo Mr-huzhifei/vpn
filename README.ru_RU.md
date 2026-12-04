@@ -4,7 +4,7 @@
 
 ## Репозитории и версии
 
-- Исходный код панели: [Mr-huzhifei/huzf-vpn](https://github.com/Mr-huzhifei/huzf-vpn), ветка `main`.
+- Исходный код панели: [Mr-huzhifei/vpn](https://github.com/Mr-huzhifei/vpn), ветка `main`.
 - Ресурсы Xray: [Mr-huzhifei/huzf-Xray](https://github.com/Mr-huzhifei/huzf-Xray), Release `v1.0`.
 - Версия панели: `v1.0.0` (SemVer). Пакеты публикуются только при отправке тега `vX.Y.Z`.
 - Автор/сопровождающий: **huzf**.
@@ -12,7 +12,7 @@
 ## Установка
 
 ```bash
-bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/huzf-vpn/main/install.sh)
+bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.sh)
 ```
 
 Перед обновлением сохраните резервную копию базы данных и настроек.
@@ -20,7 +20,7 @@ bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/huzf-vpn/main/inst
 ## Docker
 
 ```bash
-git clone https://github.com/Mr-huzhifei/huzf-vpn.git
+git clone https://github.com/Mr-huzhifei/vpn.git
 cd huzf-vpn
 docker compose up -d
 ```

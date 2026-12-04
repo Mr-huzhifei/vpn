@@ -7,14 +7,14 @@
 ## 仓库与版本
 
 - 作者/维护者：**huzf**。
-- 面板源码仓库：[`Mr-huzhifei/huzf-vpn`](https://github.com/Mr-huzhifei/huzf-vpn)，`main` 是源码分支。
+- 面板源码仓库：[`Mr-huzhifei/vpn`](https://github.com/Mr-huzhifei/vpn)，`main` 是源码分支。
 - Xray 发行资源仓库：[`Mr-huzhifei/huzf-Xray`](https://github.com/Mr-huzhifei/huzf-Xray)，资源以 `v1.0` Release 发布。
 - 面板当前版本：`v1.0.0`，遵循 SemVer。面板打包发布由 `vX.Y.Z` tag 触发，不以普通 `main` 提交发布 Release。
 
 ## 安装
 
 ```bash
-bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/huzf-vpn/main/install.sh)
+bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.sh)
 ```
 
 安装或升级前，请备份数据库和配置文件。
@@ -22,7 +22,7 @@ bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/huzf-vpn/main/inst
 ## Docker
 
 ```bash
-git clone https://github.com/Mr-huzhifei/huzf-vpn.git
+git clone https://github.com/Mr-huzhifei/vpn.git
 cd huzf-vpn
 docker compose up -d
 ```

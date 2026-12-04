@@ -4,7 +4,7 @@
 
 ## المستودعات والإصدارات
 
-- مصدر اللوحة: [Mr-huzhifei/huzf-vpn](https://github.com/Mr-huzhifei/huzf-vpn)، فرع `main`.
+- مصدر اللوحة: [Mr-huzhifei/vpn](https://github.com/Mr-huzhifei/vpn)، فرع `main`.
 - ملفات Xray: [Mr-huzhifei/huzf-Xray](https://github.com/Mr-huzhifei/huzf-Xray)، إصدار `v1.0`.
 - إصدار اللوحة: `v1.0.0` وفق SemVer. تُنشر الحزم عند دفع وسم `vX.Y.Z` فقط.
 - المؤلف/المشرف: **huzf**.
@@ -12,7 +12,7 @@
 ## التثبيت
 
 ```bash
-bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/huzf-vpn/main/install.sh)
+bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.sh)
 ```
 
 أنشئ نسخة احتياطية من قاعدة البيانات والإعدادات قبل التحديث.
@@ -20,7 +20,7 @@ bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/huzf-vpn/main/inst
 ## Docker
 
 ```bash
-git clone https://github.com/Mr-huzhifei/huzf-vpn.git
+git clone https://github.com/Mr-huzhifei/vpn.git
 cd huzf-vpn
 docker compose up -d
 ```

@@ -796,7 +796,7 @@ update_huzf() {
     echo -e "${green}Downloading new huzf version...${plain}"
 
     command -v jq >/dev/null 2>&1 || _fail "ERROR: jq is required to read the panel version manifest. Install jq and rerun the update."
-    manifest_url="https://raw.githubusercontent.com/Mr-huzhifei/huzf-vpn/main/version.json"
+    manifest_url="https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/version.json"
     case "$(arch)" in
         armv7) platform_key="linux-armv7" ;;
         armv6) platform_key="linux-armv6" ;;
@@ -850,10 +850,10 @@ update_huzf() {
     mkdir -p "${xui_folder}/bin" /usr/local/huzf/bin
 
     echo -e "${green}Downloading and installing huzf.sh script...${plain}"
-    ${curl_bin} -fLRo /usr/bin/huzf https://raw.githubusercontent.com/Mr-huzhifei/huzf-vpn/main/huzf.sh > /dev/null 2>&1
+    ${curl_bin} -fLRo /usr/bin/huzf https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/huzf.sh > /dev/null 2>&1
     if [[ $? -ne 0 ]]; then
         echo -e "${yellow}Trying to fetch huzf with IPv4...${plain}"
-        ${curl_bin} -4fLRo /usr/bin/huzf https://raw.githubusercontent.com/Mr-huzhifei/huzf-vpn/main/huzf.sh > /dev/null 2>&1
+        ${curl_bin} -4fLRo /usr/bin/huzf https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/huzf.sh > /dev/null 2>&1
         if [[ $? -ne 0 ]]; then
             _fail "ERROR: Failed to download huzf.sh script, please be sure that your server can access GitHub"
         fi
@@ -874,9 +874,9 @@ update_huzf() {
 
     if [[ $release == "alpine" ]]; then
         echo -e "${green}Downloading and installing startup unit huzf.rc...${plain}"
-        ${curl_bin} -fLRo /etc/init.d/huzf https://raw.githubusercontent.com/Mr-huzhifei/huzf-vpn/main/huzf.rc > /dev/null 2>&1
+        ${curl_bin} -fLRo /etc/init.d/huzf https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/huzf.rc > /dev/null 2>&1
         if [[ $? -ne 0 ]]; then
-            ${curl_bin} -4fLRo /etc/init.d/huzf https://raw.githubusercontent.com/Mr-huzhifei/huzf-vpn/main/huzf.rc > /dev/null 2>&1
+            ${curl_bin} -4fLRo /etc/init.d/huzf https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/huzf.rc > /dev/null 2>&1
             if [[ $? -ne 0 ]]; then
                 _fail "ERROR: Failed to download startup unit huzf.rc, please be sure that your server can access GitHub"
             fi
@@ -930,13 +930,13 @@ update_huzf() {
                 echo -e "${yellow}Service files not found in tar.gz, downloading from GitHub...${plain}"
                 case "${release}" in
                     ubuntu | debian | armbian)
-                        ${curl_bin} -4fLRo ${xui_service}/huzf.service https://raw.githubusercontent.com/Mr-huzhifei/huzf-vpn/main/huzf.service.debian > /dev/null 2>&1
+                        ${curl_bin} -4fLRo ${xui_service}/huzf.service https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/huzf.service.debian > /dev/null 2>&1
                         ;;
                     arch | manjaro | parch)
-                        ${curl_bin} -4fLRo ${xui_service}/huzf.service https://raw.githubusercontent.com/Mr-huzhifei/huzf-vpn/main/huzf.service.arch > /dev/null 2>&1
+                        ${curl_bin} -4fLRo ${xui_service}/huzf.service https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/huzf.service.arch > /dev/null 2>&1
                         ;;
                     *)
-                        ${curl_bin} -4fLRo ${xui_service}/huzf.service https://raw.githubusercontent.com/Mr-huzhifei/huzf-vpn/main/huzf.service.rhel > /dev/null 2>&1
+                        ${curl_bin} -4fLRo ${xui_service}/huzf.service https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/huzf.service.rhel > /dev/null 2>&1
                         ;;
                 esac
 

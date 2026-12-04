@@ -7,14 +7,14 @@ A personal web-panel distribution for managing Xray-core. The login screen and v
 ## Repositories and versions
 
 - Author/maintainer: **huzf**.
-- Panel source: [`Mr-huzhifei/huzf-vpn`](https://github.com/Mr-huzhifei/huzf-vpn). The `main` branch contains source code.
+- Panel source: [`Mr-huzhifei/vpn`](https://github.com/Mr-huzhifei/vpn). The `main` branch contains source code.
 - Xray release assets: [`Mr-huzhifei/huzf-Xray`](https://github.com/Mr-huzhifei/huzf-Xray); its SemVer tags are independent from panel tags (both start at `v1.0.0`).
 - Panel version: `v1.0.0` (Semantic Versioning). Panel packages are built from `vX.Y.Z` tags; ordinary `main` commits do not publish a Release.
 
 ## Install
 
 ```bash
-bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/huzf-vpn/main/install.sh)
+bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.sh)
 ```
 
 Back up your database and configuration before installing or upgrading.
@@ -22,7 +22,7 @@ Back up your database and configuration before installing or upgrading.
 ## Docker
 
 ```bash
-git clone https://github.com/Mr-huzhifei/huzf-vpn.git
+git clone https://github.com/Mr-huzhifei/vpn.git
 cd huzf-vpn
 docker compose up -d
 ```

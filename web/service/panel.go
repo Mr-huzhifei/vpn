@@ -34,7 +34,7 @@ type panelVersionManifest struct {
 	Assets  map[string]string `json:"assets"`
 }
 
-const panelVersionManifestURL = "https://raw.githubusercontent.com/Mr-huzhifei/huzf-vpn/main/version.json"
+const panelVersionManifestURL = "https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/version.json"
 
 func (s *PanelService) RestartPanel(delay time.Duration) error {
 	p, err := os.FindProcess(syscall.Getpid())

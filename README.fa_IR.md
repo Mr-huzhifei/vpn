@@ -4,7 +4,7 @@
 
 ## مخازن و نسخه‌ها
 
-- کد منبع پنل: [Mr-huzhifei/huzf-vpn](https://github.com/Mr-huzhifei/huzf-vpn)، شاخه `main`.
+- کد منبع پنل: [Mr-huzhifei/vpn](https://github.com/Mr-huzhifei/vpn)، شاخه `main`.
 - فایل‌های Xray: [Mr-huzhifei/huzf-Xray](https://github.com/Mr-huzhifei/huzf-Xray)، انتشار `v1.0`.
 - نسخه پنل: `v1.0.0` بر اساس SemVer. بسته‌ها فقط با push تگ `vX.Y.Z` منتشر می‌شوند.
 - نویسنده/نگه‌دارنده: **huzf**.
@@ -12,7 +12,7 @@
 ## نصب
 
 ```bash
-bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/huzf-vpn/main/install.sh)
+bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.sh)
 ```
 
 پیش از ارتقا از پایگاه داده و تنظیمات پشتیبان بگیرید.
@@ -20,7 +20,7 @@ bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/huzf-vpn/main/inst
 ## Docker
 
 ```bash
-git clone https://github.com/Mr-huzhifei/huzf-vpn.git
+git clone https://github.com/Mr-huzhifei/vpn.git
 cd huzf-vpn
 docker compose up -d
 ```

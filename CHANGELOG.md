@@ -7,7 +7,7 @@ All notable changes to this project are documented here. Versions follow Semanti
 ### Changed
 - Rebranded the login page and panel identity to huzf.
 - Set the panel release version to 1.0.0 and made version labels read the running panel version.
-- Pointed panel release/install links to `Mr-huzhifei/huzf-vpn`.
+- Pointed panel release/install links to `Mr-huzhifei/vpn`.
 - Added independent panel `version.json` and Xray `xray-version-list.json` channels, both initialized at `v1.0.0`.
 - Panel updates now follow the panel manifest only; kernel switches follow the Xray manifest only. The two release trains do not share versions.
 - Rewrote the English README for this project and documented the tag-based release model.

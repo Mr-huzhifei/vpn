@@ -857,7 +857,7 @@ config_after_install() {
 
 install_huzf() {
     local install_root
-    local manifest_url="https://raw.githubusercontent.com/Mr-huzhifei/huzf-vpn/main/version.json"
+    local manifest_url="https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/version.json"
     local asset_url
     local version_manifest
     if [[ "$xui_folder" == "/usr/local/huzf" && -x /usr/local/x-ui/x-ui && ! -x /usr/local/huzf/huzf ]]; then
@@ -884,7 +884,7 @@ install_huzf() {
         tag_version=$(printf '%s' "$version_manifest" | jq -r '.version')
     else
         tag_version=${1#v}
-        versioned_manifest="https://raw.githubusercontent.com/Mr-huzhifei/huzf-vpn/v${tag_version}/version.json"
+        versioned_manifest="https://raw.githubusercontent.com/Mr-huzhifei/vpn/v${tag_version}/version.json"
         version_manifest=$(curl -fLsS "$versioned_manifest") || { echo -e "${red}Version manifest for v${tag_version} is unavailable.${plain}"; exit 1; }
         [[ "$(printf '%s' "$version_manifest" | jq -r '.version' | sed 's/^v//')" == "$tag_version" ]] || { echo -e "${red}Requested tag and version manifest do not match.${plain}"; exit 1; }
     fi
@@ -905,7 +905,7 @@ install_huzf() {
     fi
     echo -e "Downloading huzf v${tag_version_numeric}..."
     curl -4fLsS -o "huzf-linux-$(arch).tar.gz" "$asset_url" || exit 1
-    curl -4fLRo /usr/bin/huzf-temp https://raw.githubusercontent.com/Mr-huzhifei/huzf-vpn/main/huzf.sh
+    curl -4fLRo /usr/bin/huzf-temp https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/huzf.sh
     if [[ $? -ne 0 ]]; then
         echo -e "${red}Failed to download huzf.sh${plain}"
         exit 1
@@ -982,7 +982,7 @@ install_huzf() {
     fi
 
     if [[ $release == "alpine" ]]; then
-        curl -4fLRo /etc/init.d/huzf https://raw.githubusercontent.com/Mr-huzhifei/huzf-vpn/main/huzf.rc
+        curl -4fLRo /etc/init.d/huzf https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/huzf.rc
         if [[ $? -ne 0 ]]; then
             echo -e "${red}Failed to download huzf.rc${plain}"
             exit 1
@@ -1039,13 +1039,13 @@ install_huzf() {
             echo -e "${yellow}Service files not found in tar.gz, downloading from GitHub...${plain}"
             case "${release}" in
                 ubuntu | debian | armbian)
-                    curl -4fLRo ${xui_service}/huzf.service https://raw.githubusercontent.com/Mr-huzhifei/huzf-vpn/main/huzf.service.debian > /dev/null 2>&1
+                    curl -4fLRo ${xui_service}/huzf.service https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/huzf.service.debian > /dev/null 2>&1
                     ;;
                 arch | manjaro | parch)
-                    curl -4fLRo ${xui_service}/huzf.service https://raw.githubusercontent.com/Mr-huzhifei/huzf-vpn/main/huzf.service.arch > /dev/null 2>&1
+                    curl -4fLRo ${xui_service}/huzf.service https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/huzf.service.arch > /dev/null 2>&1
                     ;;
                 *)
-                    curl -4fLRo ${xui_service}/huzf.service https://raw.githubusercontent.com/Mr-huzhifei/huzf-vpn/main/huzf.service.rhel > /dev/null 2>&1
+                    curl -4fLRo ${xui_service}/huzf.service https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/huzf.service.rhel > /dev/null 2>&1
                     ;;
             esac
 

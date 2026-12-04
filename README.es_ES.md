@@ -4,7 +4,7 @@ Panel web personal para administrar Xray-core. La interfaz, los comandos y los p
 
 ## Repositorios y versiones
 
-- Código fuente del panel: [Mr-huzhifei/huzf-vpn](https://github.com/Mr-huzhifei/huzf-vpn), rama `main`.
+- Código fuente del panel: [Mr-huzhifei/vpn](https://github.com/Mr-huzhifei/vpn), rama `main`.
 - Recursos de Xray: [Mr-huzhifei/huzf-Xray](https://github.com/Mr-huzhifei/huzf-Xray), Release `v1.0`.
 - Versión del panel: `v1.0.0` (SemVer). Los paquetes se publican solo al enviar una etiqueta `vX.Y.Z`.
 - Autor/mantenedor: **huzf**.
@@ -12,7 +12,7 @@ Panel web personal para administrar Xray-core. La interfaz, los comandos y los p
 ## Instalación
 
 ```bash
-bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/huzf-vpn/main/install.sh)
+bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.sh)
 ```
 
 Haz una copia de seguridad de la base de datos y la configuración antes de actualizar.
@@ -20,7 +20,7 @@ Haz una copia de seguridad de la base de datos y la configuración antes de actu
 ## Docker
 
 ```bash
-git clone https://github.com/Mr-huzhifei/huzf-vpn.git
+git clone https://github.com/Mr-huzhifei/vpn.git
 cd huzf-vpn
 docker compose up -d
 ```
