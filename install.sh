@@ -11,6 +11,64 @@ cur_dir=$(pwd)
 xui_folder="${XUI_MAIN_FOLDER:=/usr/local/huzf}"
 xui_service="${XUI_SERVICE:=/etc/systemd/system}"
 
+# 下载参数：超时与重试，避免 GitHub 连接挂起时脚本静默卡死。
+download_opts=(-fL --connect-timeout 15 --max-time 900 --retry 3 --retry-delay 2 --retry-connrefused)
+
+# 可选镜像前缀：设置 HUZF_GITHUB_MIRROR=https://ghproxy.example/ 后，
+# 所有 GitHub 下载地址会自动改走该镜像，例如 https://ghproxy.example/https://github.com/...
+github_mirror="${HUZF_GITHUB_MIRROR:-}"
+if [[ -n "$github_mirror" && "$github_mirror" != */ ]]; then
+    github_mirror="${github_mirror}/"
+fi
+
+mirror_url() {
+    local url="$1"
+    if [[ -z "$github_mirror" ]]; then
+        printf '%s' "$url"
+        return
+    fi
+    case "$url" in
+        https://github.com/*|https://raw.githubusercontent.com/*)
+            printf '%s%s' "$github_mirror" "$url"
+            ;;
+        *)
+            printf '%s' "$url"
+            ;;
+    esac
+}
+
+# 读取远程文本（同样支持镜像），失败返回非零。
+fetch_text() {
+    local url="$1"
+    local final_url
+    final_url=$(mirror_url "$url")
+    if curl "${download_opts[@]}" -s "$final_url"; then
+        return 0
+    fi
+    if [[ "$final_url" != "$url" ]]; then
+        curl "${download_opts[@]}" -s "$url"
+        return $?
+    fi
+    return 1
+}
+
+# 带进度与重试的下载函数，失败返回非零。
+fetch_file() {
+    local url="$1"
+    local output="$2"
+    local final_url
+    final_url=$(mirror_url "$url")
+    if curl "${download_opts[@]}" -o "$output" "$final_url"; then
+        return 0
+    fi
+    if [[ "$final_url" != "$url" ]]; then
+        echo -e "${yellow}镜像下载失败，回退到直连地址重试...${plain}"
+        curl "${download_opts[@]}" -o "$output" "$url"
+        return $?
+    fi
+    return 1
+}
+
 # check root
 [[ $EUID -ne 0 ]] && echo -e "${red}Fatal error: ${plain} Please run this script with root privilege \n " && exit 1
 
@@ -131,7 +189,7 @@ migrate_legacy_install() {
 }
 
 install_xray_kernel() {
-    local version_manifest="https://raw.githubusercontent.com/Mr-huzhifei/huzf-Xray/main/xray-version-list.json"
+    local version_manifest="https://raw.githubusercontent.com/Mr-huzhifei/Xray-core/main/xray-version-list.json"
     local platform_key
     local marker_version
     local asset_url
@@ -158,8 +216,19 @@ install_xray_kernel() {
         return 0
     fi
 
-    marker_version=$(curl -fsSL "$version_manifest" | jq -er '.versions | map(select(.current == true))[0].version // .versions[0].version') || return 1
-    asset_url=$(curl -fsSL "$version_manifest" | jq -er --arg version "$marker_version" --arg platform "$platform_key" '.versions[] | select(.version == $version) | .assets[$platform]') || return 1
+    local xray_manifest
+    xray_manifest=$(fetch_text "$version_manifest") || {
+        echo -e "${red}Failed to read Xray version manifest: ${version_manifest}${plain}"
+        return 1
+    }
+    marker_version=$(printf '%s' "$xray_manifest" | jq -er '.versions | map(select(.current == true))[0].version // .versions[0].version') || {
+        echo -e "${red}Failed to parse Xray version manifest.${plain}"
+        return 1
+    }
+    asset_url=$(printf '%s' "$xray_manifest" | jq -er --arg version "$marker_version" --arg platform "$platform_key" '.versions[] | select(.version == $version) | .assets[$platform]') || {
+        echo -e "${red}Failed to resolve Xray asset for ${platform_key}.${plain}"
+        return 1
+    }
     if [[ -z "$asset_url" || "$asset_url" == "null" ]]; then
         echo -e "${red}No Xray asset for $platform_key in version manifest.${plain}"
         return 1
@@ -167,8 +236,14 @@ install_xray_kernel() {
 
     mkdir -p /usr/local/huzf/bin
     temp_binary=$(mktemp /usr/local/huzf/bin/xray.XXXXXX)
-    if ! curl -fLsS "$asset_url" -o "$temp_binary"; then
+    echo -e "${yellow}Downloading Xray kernel v${marker_version} for ${platform_key} (~35MB)...${plain}"
+    if ! fetch_file "$asset_url" "$temp_binary"; then
         rm -f "$temp_binary"
+        echo -e "${red}Xray kernel download failed.${plain}"
+        echo -e "${yellow}If GitHub is slow or blocked, retry with a mirror, for example:${plain}"
+        echo -e "${yellow}  HUZF_GITHUB_MIRROR=https://ghfast.top/ bash install.sh${plain}"
+        echo -e "${yellow}Or download manually: ${asset_url}${plain}"
+        echo -e "${yellow}Save it to /usr/local/huzf/bin/xray, chmod 755, then rerun install.sh${plain}"
         return 1
     fi
     chmod 755 "$temp_binary"
@@ -875,9 +950,11 @@ install_huzf() {
 
     # Resolve the initial or explicitly requested panel release from version.json.
     local manifest
-    manifest=$(curl -fLsS "$manifest_url") || {
-        echo -e "${yellow}Retrying panel version manifest over IPv4...${plain}"
-        manifest=$(curl -4fLsS "$manifest_url") || exit 1
+    manifest=$(fetch_text "$manifest_url") || {
+        echo -e "${red}Failed to fetch panel version manifest: ${manifest_url}${plain}"
+        echo -e "${yellow}If GitHub is slow or blocked, retry with a mirror:${plain}"
+        echo -e "${yellow}  HUZF_GITHUB_MIRROR=https://ghfast.top/ bash install.sh${plain}"
+        exit 1
     }
     if [[ $# == 0 ]]; then
         version_manifest="$manifest"
@@ -885,7 +962,7 @@ install_huzf() {
     else
         tag_version=${1#v}
         versioned_manifest="https://raw.githubusercontent.com/Mr-huzhifei/vpn/v${tag_version}/version.json"
-        version_manifest=$(curl -fLsS "$versioned_manifest") || { echo -e "${red}Version manifest for v${tag_version} is unavailable.${plain}"; exit 1; }
+        version_manifest=$(fetch_text "$versioned_manifest") || { echo -e "${red}Version manifest for v${tag_version} is unavailable.${plain}"; exit 1; }
         [[ "$(printf '%s' "$version_manifest" | jq -r '.version' | sed 's/^v//')" == "$tag_version" ]] || { echo -e "${red}Requested tag and version manifest do not match.${plain}"; exit 1; }
     fi
     tag_version_numeric=${tag_version#v}
@@ -903,10 +980,14 @@ install_huzf() {
         echo -e "${red}No panel package is published for ${asset_platform}.${plain}"
         exit 1
     fi
-    echo -e "Downloading huzf v${tag_version_numeric}..."
-    curl -4fLsS -o "huzf-linux-$(arch).tar.gz" "$asset_url" || exit 1
-    curl -4fLRo /usr/bin/huzf-temp https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/huzf.sh
-    if [[ $? -ne 0 ]]; then
+    echo -e "Downloading huzf v${tag_version_numeric} panel package (~60MB)..."
+    if ! fetch_file "$asset_url" "huzf-linux-$(arch).tar.gz"; then
+        echo -e "${red}Panel package download failed.${plain}"
+        echo -e "${yellow}If GitHub is slow or blocked, retry with a mirror:${plain}"
+        echo -e "${yellow}  HUZF_GITHUB_MIRROR=https://ghfast.top/ bash install.sh${plain}"
+        exit 1
+    fi
+    if ! fetch_file "https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/huzf.sh" /usr/bin/huzf-temp; then
         echo -e "${red}Failed to download huzf.sh${plain}"
         exit 1
     fi
@@ -982,8 +1063,7 @@ install_huzf() {
     fi
 
     if [[ $release == "alpine" ]]; then
-        curl -4fLRo /etc/init.d/huzf https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/huzf.rc
-        if [[ $? -ne 0 ]]; then
+        if ! fetch_file "https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/huzf.rc" /etc/init.d/huzf; then
             echo -e "${red}Failed to download huzf.rc${plain}"
             exit 1
         fi
@@ -1037,19 +1117,20 @@ install_huzf() {
         # If service file not found in tar.gz, download from GitHub
         if [ "$service_installed" = false ]; then
             echo -e "${yellow}Service files not found in tar.gz, downloading from GitHub...${plain}"
+            local service_url
             case "${release}" in
                 ubuntu | debian | armbian)
-                    curl -4fLRo ${xui_service}/huzf.service https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/huzf.service.debian > /dev/null 2>&1
+                    service_url="https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/huzf.service.debian"
                     ;;
                 arch | manjaro | parch)
-                    curl -4fLRo ${xui_service}/huzf.service https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/huzf.service.arch > /dev/null 2>&1
+                    service_url="https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/huzf.service.arch"
                     ;;
                 *)
-                    curl -4fLRo ${xui_service}/huzf.service https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/huzf.service.rhel > /dev/null 2>&1
+                    service_url="https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/huzf.service.rhel"
                     ;;
             esac
 
-            if [[ $? -ne 0 ]]; then
+            if ! fetch_file "$service_url" "${xui_service}/huzf.service"; then
                 echo -e "${red}Failed to install huzf.service from GitHub${plain}"
                 exit 1
             fi

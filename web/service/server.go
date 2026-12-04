@@ -106,7 +106,7 @@ type xrayVersionEntry struct {
 	Assets  map[string]string `json:"assets"`
 }
 
-const xrayVersionManifestURL = "https://raw.githubusercontent.com/Mr-huzhifei/huzf-Xray/main/xray-version-list.json"
+const xrayVersionManifestURL = "https://raw.githubusercontent.com/Mr-huzhifei/Xray-core/main/xray-version-list.json"
 
 // ServerService provides business logic for server monitoring and management.
 // It handles system status collection, IP detection, and application statistics.

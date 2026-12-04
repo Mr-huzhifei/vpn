@@ -13,11 +13,13 @@ The panel and Xray kernel are released from separate repositories. Their semanti
 
 The panel package contains the panel executable, management script, service definitions, VERSION marker and Xray version-list metadata; it does not bundle or replace the Xray kernel. Updating panel files preserves the database and user configuration.
 
-## Xray release (`huzf-Xray`)
+## Xray release (`Xray-core`)
 
-1. In `huzf-Xray`, edit `xray-version-list.json`: bump the entry `version`, point its asset URLs at the new tag, and keep `current: true` on exactly one version. Do not change the panel version.
-2. Commit and push `main`, then push the matching tag `vX.Y.Z`. The checked-in `.github/workflows/release.yml` repacks the pinned upstream binaries and publishes `xray-linux-<arch>` / `xray-windows-amd64.exe` to that tag.
-3. `docs/xray-release-workflow.yml` in this repository is the same pipeline kept as a reference copy; adjust `UPSTREAM_TAG` there when the kernel source tag changes.
+`Mr-huzhifei/Xray-core` is the only kernel source the panel reads. `Mr-huzhifei/huzf-Xray` is kept as a historical backup and is no longer referenced.
+
+1. In `Xray-core`, edit `xray-version-list.json`: bump the entry `version`, point its asset URLs at the new tag, and keep `current: true` on exactly one version. Do not change the panel version.
+2. Commit and push `main`, then push the matching tag `vX.Y.Z`. The checked-in `.github/workflows/release.yml` downloads upstream `XTLS/Xray-core` binaries, unpacks them, and publishes flat `xray-linux-<arch>` / `xray-windows-amd64.exe` assets to that tag. Trigger it manually and set `XRAY_UPSTREAM_TAG` to pin an upstream version; otherwise upstream `latest` is used.
+3. `docs/xray-release-workflow.yml` in this repository is the same pipeline kept as a reference copy.
 4. The panel's Xray selector reads the list at its fixed raw URL. A switch downloads only the selected Xray executable, replaces `/usr/local/huzf/bin/xray`, writes the Xray version marker and restarts Xray. The displayed version is read from the binary's `-version` output first, with the marker as fallback. It does not replace the panel, database or settings.
 
 ## Manifest formats
