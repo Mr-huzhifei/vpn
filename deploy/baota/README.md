@@ -114,7 +114,7 @@ docker compose ps
 ## 五、登录与收尾
 
 - 面板地址：`https://panel.你的域名.com/`
-- 默认账号 / 密码：`admin` / `admin`
+- 默认账号 / 密码：`huzf` / `huzf`（仅新数据库；首次登录立即修改）
 - **首次登录后立即改密码，并开启 TOTP 两步验证**
 
 ---

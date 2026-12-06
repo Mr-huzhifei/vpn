@@ -121,7 +121,7 @@ cat <<EOF
 部署完成。
   面板地址：https://${DOMAIN}/
   订阅地址：https://${DOMAIN}/sub/（或独立订阅域名）
-  默认账号：admin / admin（首次登录后立即修改）
+  默认账号：huzf / huzf（仅新数据库，首次登录后立即修改）
   Caddyfile：${CADDYFILE}
 
 Caddy 会自动申请并续期证书，前提是：

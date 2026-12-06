@@ -72,7 +72,7 @@ os_version=$(grep "^VERSION_ID" /etc/os-release | cut -d '=' -f2 | tr -d '"' | t
 # Declare Variables
 xui_folder="${XUI_MAIN_FOLDER:=/usr/local/huzf}"
 xui_service="${XUI_SERVICE:=/etc/systemd/system}"
-log_folder="${XUI_LOG_FOLDER:=/var/log/x-ui}"
+log_folder="${HUZF_LOG_FOLDER:-${XUI_LOG_FOLDER:-/var/log/huzf}}"
 mkdir -p "${log_folder}"
 iplimit_log_path="${log_folder}/3xipl.log"
 iplimit_banned_log_path="${log_folder}/3xipl-banned.log"
@@ -200,7 +200,7 @@ uninstall() {
         systemctl reset-failed
     fi
 
-    rm /etc/x-ui/ -rf
+    rm /etc/huzf/ -rf
     rm ${xui_folder}/ -rf
 
     echo ""

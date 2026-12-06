@@ -63,7 +63,7 @@ cat <<EOF
   2. 站点设置 → 反向代理 → 目标 URL: http://127.0.0.1:2053，发送域名: \$host
   3. 站点设置 → SSL → Let's Encrypt 申请证书并开启强制 HTTPS
   4. 安全 → 不放行 2053/2096；入站节点端口按需放行
-  5. 访问 https://你的域名/ 登录（默认 admin/admin，登录后立即改密码）
+  5. 访问 https://你的域名/ 登录（新数据库默认 huzf/huzf，登录后立即改密码）
 
 完整说明见：https://github.com/Mr-huzhifei/vpn/blob/main/deploy/baota/README.md
 EOF

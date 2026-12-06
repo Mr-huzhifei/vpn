@@ -45,7 +45,7 @@ El panel convierte la configuración de entradas, clientes, rutas y salidas en u
 | :--- | :--- |
 | URL del panel | `http://<server-ip>:2053/` |
 | Puerto de suscripción | `2096` (`/sub/`, `/json/`, `/clash/`) |
-| Usuario / contraseña | `admin` / `admin` — cámbialos inmediatamente |
+| Usuario / contraseña | `huzf` / `huzf` en una base de datos nueva — cámbialos inmediatamente |
 | Archivo de base de datos | `huzf.db` (el antiguo `x-ui.db` se migra al primer arranque y se conserva) |
 | Idioma de la interfaz | `en-US` |
 
@@ -67,7 +67,7 @@ Versión específica:
 bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.sh) v1.0.0
 ```
 
-Directorio `/usr/local/huzf`, base de datos `/etc/x-ui/huzf.db`, registros `/var/log/x-ui/`.
+Directorio `/usr/local/huzf`, base de datos `/etc/huzf/huzf.db`, registros `/var/log/huzf/`. Al actualizar, la base antigua de `/etc/x-ui` se copia primero y se conserva el origen.
 
 ### 2. Docker con un comando
 

@@ -37,7 +37,7 @@ huzf is a web-based control panel for managing Xray-core servers. It's a Go appl
 go run tasks.json → "go: build" task
 
 # Run with debug logging
-XUI_DEBUG=true go run ./main.go
+HUZF_DEBUG=true go run ./main.go
 # Or use task: "go: run"
 
 # Test
@@ -51,10 +51,10 @@ The main.go accepts flags for admin tasks:
 - Use these by running the binary directly, not via web interface
 
 ### Database Management
-- DB path: Configured via `config.GetDBPath()`, typically `/etc/x-ui/huzf.db`
+- DB path: Configured via `config.GetDBPath()`, defaults to `/etc/huzf/huzf.db` on Linux
 - Models: Located in `database/model/model.go` - Auto-migrated on startup
 - Seeders: Use `HistoryOfSeeders` to prevent re-running migrations
-- Default credentials: admin/admin (hashed with bcrypt)
+- New databases start with `huzf` / `huzf` credentials (password hashed with bcrypt); install.sh randomizes fresh installs
 
 ### Telegram Bot Development
 - Bot instance in `web/service/tgbot.go` (3700+ lines)
@@ -87,7 +87,7 @@ func (a *InboundController) getInbounds(c *gin.Context) {
 ```
 
 ### Configuration Management
-- Environment vars: `XUI_DEBUG`, `XUI_LOG_LEVEL`, `XUI_MAIN_FOLDER`
+- Runtime environment vars prefer `HUZF_*` and retain `XUI_*` aliases; install scripts still use `XUI_MAIN_FOLDER`
 - Config embedded files: `config/version`
 - Use `config.GetLogLevel()`, `config.GetDBPath()` helpers
 
@@ -133,13 +133,13 @@ Multi-stage Dockerfile:
 2. **Final**: Alpine-based with fail2ban pre-configured
 
 ### Key File Locations (Production)
-- Binary: `/usr/local/x-ui/`
-- Database: `/etc/x-ui/huzf.db`
-- Logs: `/var/log/x-ui/`
+- Binary: `/usr/local/huzf/`
+- Database: `/etc/huzf/huzf.db`
+- Logs: `/var/log/huzf/`
 - Service: `/etc/systemd/system/huzf.service` (legacy `x-ui` service is removed during upgrade)
 
 ## Testing & Debugging
-- Set `XUI_DEBUG=true` for detailed logging
+- Set `HUZF_DEBUG=true` for detailed logging (`XUI_DEBUG` remains a legacy alias)
 - Check Xray process: `huzf.sh` script provides menu for status/logs
 - Database inspection: Direct SQLite access to huzf.db; older x-ui.db files are retained after migration
 - Traffic debugging: Check `3xipl.log` for IP limit tracking

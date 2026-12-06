@@ -167,7 +167,7 @@ migrate_legacy_install() {
     local legacy_folder="/usr/local/x-ui"
     local legacy_binary=""
     if [[ "$xui_folder" == "/usr/local/huzf" && -x "$legacy_folder/x-ui" && ! -x "$xui_folder/huzf" ]]; then
-        echo -e "${yellow}Migrating existing panel executable and files; leaving database in /etc/x-ui.${plain}"
+        echo -e "${yellow}Migrating existing panel executable and files; legacy database in /etc/x-ui will be copied to /etc/huzf on first start.${plain}"
         if [[ $release == "alpine" ]]; then
             rc-service x-ui stop >/dev/null 2>&1 || true
         else
@@ -1055,13 +1055,13 @@ install_huzf() {
     mv -f /usr/bin/huzf-temp /usr/bin/huzf
     chmod +x /usr/bin/huzf
     rm -f /usr/bin/x-ui
-    mkdir -p /var/log/x-ui
+    mkdir -p "${HUZF_LOG_FOLDER:-${XUI_LOG_FOLDER:-/var/log/huzf}}"
     config_after_install
 
     # Etckeeper compatibility
     if [ -d "/etc/.git" ]; then
         touch "/etc/.gitignore"
-        for db_file in "x-ui/x-ui.db" "x-ui/huzf.db"; do
+        for db_file in "huzf/huzf.db" "x-ui/x-ui.db" "x-ui/huzf.db"; do
             if ! grep -Fqx "$db_file" "/etc/.gitignore"; then
                 echo "$db_file" >> "/etc/.gitignore"
                 echo -e "${green}Added $db_file to /etc/.gitignore for etckeeper${plain}"

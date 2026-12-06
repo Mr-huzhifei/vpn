@@ -34,8 +34,8 @@ bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.s
 | :--- | :--- |
 | 面板程序与 Xray | `/usr/local/huzf/` |
 | Xray 内核 | `/usr/local/huzf/bin/xray` |
-| 数据库 | `/etc/x-ui/huzf.db` |
-| 日志 | `/var/log/x-ui/` |
+| 数据库 | `/etc/huzf/huzf.db` |
+| 日志 | `/var/log/huzf/` |
 | 管理脚本 | `/usr/bin/huzf` |
 
 安装过程会：
@@ -85,8 +85,8 @@ docker run -d \
   --restart unless-stopped \
   -e TZ=Asia/Shanghai \
   -e XRAY_VMESS_AEAD_FORCED=false \
-  -e XUI_ENABLE_FAIL2BAN=true \
-  -v "$PWD/db/:/etc/x-ui/" \
+  -e HUZF_ENABLE_FAIL2BAN=true \
+  -v "$PWD/db/:/etc/huzf/" \
   -v "$PWD/cert/:/root/cert/" \
   ghcr.io/mr-huzhifei/vpn:latest
 ```
@@ -97,8 +97,8 @@ docker run -d \
 
 | 变量 | 值 |
 | :--- | :--- |
-| `XUI_BIN_FOLDER` | `/app/bin` |
-| `XUI_DB_FOLDER` | `/etc/x-ui` |
+| `HUZF_BIN_FOLDER` | Executable-adjacent `bin/` (resolves to `/app/bin` in Docker) |
+| `HUZF_DB_FOLDER` | `/etc/huzf` |
 | `XRAY_BINARY_PATH` | `/usr/local/huzf/bin/xray` |
 | `XRAY_LOCATION_ASSET` | `/app/bin` |
 

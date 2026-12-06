@@ -5,11 +5,10 @@ services:
     # host 网络模式：面板 2053、订阅 2096 与入站节点端口直接监听宿主机。
     network_mode: host
     volumes:
-      - ./db/:/etc/x-ui/
+      - ./db/:/etc/huzf/
       - ./cert/:/root/cert/
     environment:
       TZ: ${TZ:-Asia/Shanghai}
       XRAY_VMESS_AEAD_FORCED: "false"
-      XUI_ENABLE_FAIL2BAN: "true"
     tty: true
     restart: unless-stopped

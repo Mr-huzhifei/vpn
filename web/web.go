@@ -170,6 +170,17 @@ func (s *Server) getHtmlTemplate(funcMap template.FuncMap) (*template.Template, 
 	return t, nil
 }
 
+func staticAssetCacheControl(requestURI, assetsBasePath, currentVersion string) string {
+	assetPath, rawQuery, _ := strings.Cut(requestURI, "?")
+	if !strings.HasPrefix(assetPath, assetsBasePath) {
+		return ""
+	}
+	if rawQuery == currentVersion {
+		return "public, max-age=31536000, immutable"
+	}
+	return "no-cache"
+}
+
 // initRouter initializes Gin, registers middleware, templates, static
 // assets, controllers and returns the configured engine.
 func (s *Server) initRouter() (*gin.Engine, error) {
@@ -220,9 +231,8 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 		c.Set("base_path", basePath)
 	})
 	engine.Use(func(c *gin.Context) {
-		uri := c.Request.RequestURI
-		if strings.HasPrefix(uri, assetsBasePath) {
-			c.Header("Cache-Control", "max-age=31536000")
+		if cacheControl := staticAssetCacheControl(c.Request.RequestURI, assetsBasePath, config.GetVersion()); cacheControl != "" {
+			c.Header("Cache-Control", cacheControl)
 		}
 	})
 

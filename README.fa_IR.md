@@ -45,7 +45,7 @@ huzf یک پنل وب برای Xray-core است. بک‌اند با Go (Gin + GO
 | :--- | :--- |
 | آدرس پنل | `http://<server-ip>:2053/` |
 | پورت اشتراک | `2096` (`/sub/`، `/json/`، `/clash/`) |
-| نام کاربری / رمز | `admin` / `admin` — بلافاصله تغییر دهید |
+| نام کاربری / رمز | `huzf` / `huzf` در پایگاه داده جدید — بلافاصله تغییر دهید |
 | فایل پایگاه داده | `huzf.db` (فایل قدیمی `x-ui.db` در اولین اجرا منتقل و نگه داشته می‌شود) |
 | زبان پیش‌فرض | `en-US` |
 
@@ -67,7 +67,7 @@ bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.s
 bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.sh) v1.0.0
 ```
 
-مسیر نصب `/usr/local/huzf`، پایگاه داده `/etc/x-ui/huzf.db`، لاگ‌ها `/var/log/x-ui/`.
+مسیر نصب `/usr/local/huzf`، پایگاه داده `/etc/huzf/huzf.db`، لاگ‌ها `/var/log/huzf/`. هنگام ارتقا، پایگاه داده قدیمی از `/etc/x-ui` ابتدا کپی می‌شود و فایل مبدأ حفظ خواهد شد.
 
 ### ۲. استقرار تک‌خطی Docker
 

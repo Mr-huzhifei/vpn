@@ -46,8 +46,7 @@
 | 订阅路径 | `/sub/` |
 | Clash 路径 | `/clash/` |
 | JSON 路径 | `/json/`（默认关闭） |
-| 默认账号 | `admin` |
-| 默认密码 | `admin` |
+| 默认账号 / 密码 | 新数据库为 `huzf` / `huzf`（首次登录立即修改） |
 | 默认界面语言 | `en-US`（无 cookie 时跟随浏览器 `Accept-Language`） |
 
 ### 一键安装脚本

@@ -51,30 +51,38 @@ func GetName() string {
 	return "huzf"
 }
 
+// envWithLegacyFallback returns the new variable when set, otherwise its legacy alias.
+func envWithLegacyFallback(name, legacyName string) string {
+	if value := os.Getenv(name); value != "" {
+		return value
+	}
+	return os.Getenv(legacyName)
+}
+
 // GetLogLevel returns the current logging level based on environment variables or defaults to Info.
 func GetLogLevel() LogLevel {
 	if IsDebug() {
 		return Debug
 	}
-	logLevel := os.Getenv("XUI_LOG_LEVEL")
+	logLevel := envWithLegacyFallback("HUZF_LOG_LEVEL", "XUI_LOG_LEVEL")
 	if logLevel == "" {
 		return Info
 	}
 	return LogLevel(logLevel)
 }
 
-// IsDebug returns true if debug mode is enabled via the XUI_DEBUG environment variable.
+// IsDebug returns true if debug mode is enabled via HUZF_DEBUG or its legacy alias.
 func IsDebug() bool {
-	return os.Getenv("XUI_DEBUG") == "true"
+	return envWithLegacyFallback("HUZF_DEBUG", "XUI_DEBUG") == "true"
 }
 
-// GetBinFolderPath returns the path to the binary folder, defaulting to "bin" if not set via XUI_BIN_FOLDER.
+// GetBinFolderPath returns the configured binary folder, defaulting to a bin
+// directory beside the executable (or the working directory for go run).
 func GetBinFolderPath() string {
-	binFolderPath := os.Getenv("XUI_BIN_FOLDER")
-	if binFolderPath == "" {
-		binFolderPath = "bin"
+	if binFolderPath := envWithLegacyFallback("HUZF_BIN_FOLDER", "XUI_BIN_FOLDER"); binFolderPath != "" {
+		return binFolderPath
 	}
-	return binFolderPath
+	return filepath.Join(getBaseDir(), "bin")
 }
 
 func getBaseDir() string {
@@ -96,14 +104,46 @@ func getBaseDir() string {
 
 // GetDBFolderPath returns the path to the database folder based on environment variables or platform defaults.
 func GetDBFolderPath() string {
-	dbFolderPath := os.Getenv("XUI_DB_FOLDER")
-	if dbFolderPath != "" {
+	if dbFolderPath := envWithLegacyFallback("HUZF_DB_FOLDER", "XUI_DB_FOLDER"); dbFolderPath != "" {
 		return dbFolderPath
 	}
 	if runtime.GOOS == "windows" {
 		return getBaseDir()
 	}
-	return "/etc/x-ui"
+	return "/etc/huzf"
+}
+
+// GetLegacyDBFolders returns the former Linux database directory when the new
+// default is active. It supports migration from installations using /etc/x-ui.
+func GetLegacyDBFolders() []string {
+	if runtime.GOOS == "windows" {
+		return nil
+	}
+	// XUI_DB_FOLDER by itself is the active legacy configuration, not a
+	// migration source. Its sibling x-ui.db is checked in the current folder.
+	if os.Getenv("HUZF_DB_FOLDER") == "" && os.Getenv("XUI_DB_FOLDER") != "" {
+		return nil
+	}
+
+	currentFolder := filepath.Clean(GetDBFolderPath())
+	legacyFolders := []string{os.Getenv("XUI_DB_FOLDER"), "/etc/x-ui"}
+	result := make([]string, 0, len(legacyFolders))
+	seen := make(map[string]struct{})
+	for _, folder := range legacyFolders {
+		if folder == "" {
+			continue
+		}
+		folder = filepath.Clean(folder)
+		if folder == currentFolder {
+			continue
+		}
+		if _, exists := seen[folder]; exists {
+			continue
+		}
+		seen[folder] = struct{}{}
+		result = append(result, folder)
+	}
+	return result
 }
 
 // GetDBPath returns the full path to the huzf database file.
@@ -113,12 +153,11 @@ func GetDBPath() string {
 
 // GetLogFolder returns the path to the log folder based on environment variables or platform defaults.
 func GetLogFolder() string {
-	logFolderPath := os.Getenv("XUI_LOG_FOLDER")
-	if logFolderPath != "" {
+	if logFolderPath := envWithLegacyFallback("HUZF_LOG_FOLDER", "XUI_LOG_FOLDER"); logFolderPath != "" {
 		return logFolderPath
 	}
 	if runtime.GOOS == "windows" {
 		return filepath.Join(".", "log")
 	}
-	return "/var/log/x-ui"
+	return "/var/log/huzf"
 }

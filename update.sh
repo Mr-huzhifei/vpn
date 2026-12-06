@@ -862,7 +862,7 @@ update_huzf() {
     chmod +x ${xui_folder}/huzf.sh > /dev/null 2>&1
     chmod +x /usr/bin/huzf > /dev/null 2>&1
     rm -f /usr/bin/x-ui
-    mkdir -p /var/log/x-ui > /dev/null 2>&1
+    mkdir -p "${HUZF_LOG_FOLDER:-${XUI_LOG_FOLDER:-/var/log/huzf}}" > /dev/null 2>&1
 
     echo -e "${green}Changing owner...${plain}"
     chown -R root:root ${xui_folder} > /dev/null 2>&1

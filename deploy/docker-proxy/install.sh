@@ -89,12 +89,11 @@ services:
       - "127.0.0.1:2053:2053"
       - "127.0.0.1:2096:2096"
     volumes:
-      - ./huzf/db/:/etc/x-ui/
+      - ./huzf/db/:/etc/huzf/
       - ./huzf/cert/:/root/cert/
     environment:
       TZ: Asia/Shanghai
       XRAY_VMESS_AEAD_FORCED: "false"
-      XUI_ENABLE_FAIL2BAN: "true"
     tty: true
 
   caddy:
@@ -147,7 +146,7 @@ fi
 cat <<EOF
 
 部署完成。
-  面板：https://${DOMAIN}/（默认 admin/admin，登录后立即改密码并开启 TOTP）
+  面板：https://${DOMAIN}/（新数据库默认 huzf/huzf，登录后立即改密码并开启 TOTP）
 ${SUB_DOMAIN:+  订阅：https://${SUB_DOMAIN}/sub/<subId>
 }  入站节点端口：编辑 ${INSTALL_DIR}/docker-compose.yml 的 ports 追加 "端口:端口"，再 docker compose up -d
   2053/2096 只绑定 127.0.0.1，公网只能经 80/443 反代进入

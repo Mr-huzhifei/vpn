@@ -84,7 +84,7 @@ cat <<EOF
 
 部署完成。
   面板地址：http://<服务器IP>:2053/
-  默认账号：admin / admin（首次登录后立即修改）
+  默认账号：huzf / huzf（仅新数据库，首次登录后立即修改）
   数据库：  ${INSTALL_DIR}/db/huzf.db
   管理命令：cd ${INSTALL_DIR} && docker compose logs -f | stop | restart | down
 

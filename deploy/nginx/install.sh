@@ -146,7 +146,7 @@ cat <<EOF
 部署完成。
   面板地址：https://${DOMAIN}/
   订阅地址：https://${DOMAIN}/sub/（按客户端生成）
-  默认账号：admin / admin（首次登录后立即修改）
+  默认账号：huzf / huzf（仅新数据库，首次登录后立即修改）
   配置文件：${NGINX_CONF}
   数据目录：${INSTALL_DIR}/db
 

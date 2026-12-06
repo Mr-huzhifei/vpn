@@ -45,8 +45,8 @@ The panel translates inbound, client, routing and outbound settings into an Xray
 | :--- | :--- |
 | Panel URL | `http://<server-ip>:2053/` |
 | Subscription port | `2096` (`/sub/`, `/json/`, `/clash/`) |
-| Username / password | `admin` / `admin` — change immediately |
-| Database file | `huzf.db` (legacy `x-ui.db` is migrated on first start and kept) |
+| Username / password | `huzf` / `huzf` for a new database — change immediately |
+| Database file | `huzf.db`; new databases use `huzf` / `huzf`, legacy databases are migrated and retained |
 | UI language | `en-US` (13 languages available) |
 
 > `install.sh` generates a random username, password and panel path, and walks through SSL setup. Use the credentials printed at the end of installation.
@@ -67,7 +67,7 @@ Pin a version:
 bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.sh) v1.0.0
 ```
 
-Install dir `/usr/local/huzf`, database `/etc/x-ui/huzf.db`, logs `/var/log/x-ui/`.
+Install dir `/usr/local/huzf`, database `/etc/huzf/huzf.db`, logs `/var/log/huzf/`. On upgrade, the first start snapshots `/etc/x-ui/huzf.db` (or the older `x-ui.db`) into the new folder and retains the source.
 Supports Debian/Ubuntu, CentOS/Alma/Rocky/Fedora, Arch, Alpine and OpenWRT.
 
 ### 2. Docker one-liner
@@ -104,13 +104,13 @@ docker run -d \
   --restart unless-stopped \
   -e TZ=Asia/Shanghai \
   -e XRAY_VMESS_AEAD_FORCED=false \
-  -e XUI_ENABLE_FAIL2BAN=true \
-  -v "$PWD/db/:/etc/x-ui/" \
+  -e HUZF_ENABLE_FAIL2BAN=true \
+  -v "$PWD/db/:/etc/huzf/" \
   -v "$PWD/cert/:/root/cert/" \
   ghcr.io/mr-huzhifei/vpn:latest
 ```
 
-> The image pins `XUI_BIN_FOLDER=/app/bin` and `XRAY_LOCATION_ASSET=/app/bin`; the Xray config and geo data live there.
+> The binary-folder default resolves to `/app/bin` inside the image, and `XRAY_LOCATION_ASSET=/app/bin`; the Xray config and geo data live there. Before upgrading an old Docker anonymous volume, copy the old container database to a host directory; see the [deployment guide](docs/wiki/安装部署.md).
 
 ### 3. Baota panel + reverse proxy
 
@@ -134,14 +134,14 @@ Only ports 2053 and 2096 are proxied. **Never proxy node ports.**
 | Variable | Default | Description |
 | :--- | :--- | :--- |
 | `TZ` | `Asia/Shanghai` | Container timezone |
-| `XUI_ENABLE_FAIL2BAN` | `true` | Start Fail2ban in the container |
-| `XUI_DB_FOLDER` | `/etc/x-ui` | Database directory, file `huzf.db` |
-| `XUI_LOG_FOLDER` | `/var/log/x-ui` | Log directory |
-| `XUI_BIN_FOLDER` | `/app/bin` | Xray config and geo data |
+| `HUZF_ENABLE_FAIL2BAN` | `true` in Docker | Start Fail2ban; legacy `XUI_ENABLE_FAIL2BAN` remains supported |
+| `HUZF_DB_FOLDER` | `/etc/huzf` | Database directory, file `huzf.db`; legacy `XUI_DB_FOLDER` is supported |
+| `HUZF_LOG_FOLDER` | `/var/log/huzf` | Log directory; legacy `XUI_LOG_FOLDER` is supported |
+| `HUZF_BIN_FOLDER` | `bin/` beside executable; `/app/bin` in Docker | Xray config and geo data; legacy `XUI_BIN_FOLDER` is supported |
 | `XRAY_BINARY_PATH` | `/usr/local/huzf/bin/xray` | Xray executable |
 | `XRAY_LOCATION_ASSET` | `/app/bin` | Where Xray finds `geoip.dat` / `geosite.dat` |
-| `XUI_LOG_LEVEL` | `info` | `debug` / `info` / `notice` / `warning` / `error` |
-| `XUI_DEBUG` | `false` | Load templates/assets from disk |
+| `HUZF_LOG_LEVEL` | `info` | `debug` / `info` / `notice` / `warning` / `error`; legacy `XUI_LOG_LEVEL` is supported |
+| `HUZF_DEBUG` | `false` | Load templates/assets from disk; legacy `XUI_DEBUG` is supported |
 | `XRAY_VMESS_AEAD_FORCED` | `false` | Force VMess AEAD |
 
 ---
@@ -168,8 +168,8 @@ Only ports 2053 and 2096 are proxied. **Never proxy node ports.**
 1. Change the default credentials and enable TOTP 2FA immediately.
 2. Do not expose the panel port directly; use a domain with HTTPS.
 3. Only allow 80/443 plus node ports in the firewall; restrict the subscription port.
-4. Back up `/etc/x-ui/huzf.db` (Docker: `./db/huzf.db`) regularly.
-5. Only use `XUI_DEBUG=true` on trusted networks.
+4. Back up `/etc/huzf/huzf.db` (Docker: `./db/huzf.db`) regularly.
+5. Only use `HUZF_DEBUG=true` (legacy `XUI_DEBUG` remains supported) on trusted networks.
 
 ---
 
@@ -186,7 +186,7 @@ Local development:
 
 ```bash
 mkdir -p tmp/bin tmp/data tmp/log
-XUI_DEBUG=true XUI_BIN_FOLDER=tmp/bin XUI_DB_FOLDER=tmp/data XUI_LOG_FOLDER=tmp/log ./huzf
+HUZF_DEBUG=true HUZF_BIN_FOLDER=tmp/bin HUZF_DB_FOLDER=tmp/data HUZF_LOG_FOLDER=tmp/log ./huzf
 ```
 
 ---

@@ -45,7 +45,7 @@ huzf — веб-панель для Xray-core. Бэкенд написан на 
 | :--- | :--- |
 | Адрес панели | `http://<server-ip>:2053/` |
 | Порт подписки | `2096` (`/sub/`, `/json/`, `/clash/`) |
-| Логин / пароль | `admin` / `admin` — смените сразу после входа |
+| Логин / пароль | `huzf` / `huzf` для новой базы — смените сразу после входа |
 | Файл базы данных | `huzf.db` (старый `x-ui.db` переносится при первом запуске и сохраняется) |
 | Язык интерфейса | `en-US` |
 
@@ -67,7 +67,7 @@ bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.s
 bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.sh) v1.0.0
 ```
 
-Каталог `/usr/local/huzf`, база данных `/etc/x-ui/huzf.db`, логи `/var/log/x-ui/`.
+Каталог `/usr/local/huzf`, база данных `/etc/huzf/huzf.db`, логи `/var/log/huzf/`. При обновлении старая база из `/etc/x-ui` сначала копируется, исходный файл сохраняется.
 
 ### 2. Docker одной командой
 

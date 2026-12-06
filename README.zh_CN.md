@@ -45,9 +45,9 @@ huzf 是面向 Xray-core 的 Web 管理面板。后端使用 Go（Gin + GORM + S
 | :--- | :--- | :--- |
 | 面板地址 | `http://<服务器IP>:2053/` | 端口与根路径可在面板设置中修改 |
 | 订阅端口 | `2096` | 路径 `/sub/`、`/json/`、`/clash/` |
-| 默认账号 | `admin` | 首次登录后立即修改 |
-| 默认密码 | `admin` | 首次登录后立即修改 |
-| 数据库文件 | `huzf.db` | 旧版 `x-ui.db` 首次启动时自动迁移，原文件保留 |
+| 默认账号 | `huzf` | 仅全新数据库使用；首次登录后立即修改 |
+| 默认密码 | `huzf` | 仅全新数据库使用；首次登录后立即修改 |
+| 数据库文件 | `huzf.db` | 新数据库默认账号/密码 `huzf` / `huzf`；旧库启动时自动迁移，原文件保留 |
 | 默认界面语言 | `en-US` | 登录页可切换 13 种语言 |
 
 > 通过 `install.sh` 安装时，脚本会自动生成随机用户名、随机密码和随机面板路径，并引导配置 SSL，最终凭据以安装结束时的输出为准。
@@ -68,7 +68,7 @@ bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.s
 bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.sh) v1.0.0
 ```
 
-脚本会安装 Xray 内核、注册服务并引导配置 SSL。安装目录 `/usr/local/huzf`，数据库 `/etc/x-ui/huzf.db`，日志 `/var/log/x-ui/`。
+脚本会安装 Xray 内核、注册服务并引导配置 SSL。安装目录 `/usr/local/huzf`，数据库 `/etc/huzf/huzf.db`，日志 `/var/log/huzf/`。从旧安装升级时，首次启动会优先把 `/etc/x-ui/huzf.db`（或旧 `x-ui.db`）一致性复制到新目录，原库保留。
 
 支持 Debian / Ubuntu、CentOS / Alma / Rocky / Fedora、Arch、Alpine、OpenWRT 等常见发行版。
 
@@ -106,13 +106,13 @@ docker run -d \
   --restart unless-stopped \
   -e TZ=Asia/Shanghai \
   -e XRAY_VMESS_AEAD_FORCED=false \
-  -e XUI_ENABLE_FAIL2BAN=true \
-  -v "$PWD/db/:/etc/x-ui/" \
+  -e HUZF_ENABLE_FAIL2BAN=true \
+  -v "$PWD/db/:/etc/huzf/" \
   -v "$PWD/cert/:/root/cert/" \
   ghcr.io/mr-huzhifei/vpn:latest
 ```
 
-> 容器内固定 `XUI_BIN_FOLDER=/app/bin`、`XRAY_LOCATION_ASSET=/app/bin`，Xray 配置与 Geo 数据都在该目录。
+> 容器内 Xray 配置目录默认为可执行文件同级的 `bin/`（即 `/app/bin`），`XRAY_LOCATION_ASSET=/app/bin`；Xray 配置与 Geo 数据都在该目录。旧 Docker 匿名卷升级前必须先把旧容器数据库复制到宿主机目录，步骤见[部署文档](docs/wiki/安装部署.md)。
 
 ### 三、宝塔面板 + 反代部署
 
@@ -136,14 +136,14 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/deploy/
 | 变量名 | 默认值 | 说明 |
 | :--- | :--- | :--- |
 | `TZ` | `Asia/Shanghai`（compose 中设置） | 容器时区 |
-| `XUI_ENABLE_FAIL2BAN` | `true` | 容器内启动 Fail2ban |
-| `XUI_DB_FOLDER` | `/etc/x-ui` | 数据库目录，文件名为 `huzf.db` |
-| `XUI_LOG_FOLDER` | `/var/log/x-ui` | 日志目录 |
-| `XUI_BIN_FOLDER` | `/app/bin` | Xray 配置与 Geo 数据目录 |
+| `HUZF_ENABLE_FAIL2BAN` | Docker 默认 `true` | 容器内启动 Fail2ban；兼容旧变量 `XUI_ENABLE_FAIL2BAN` |
+| `HUZF_DB_FOLDER` | `/etc/huzf` | 数据库目录，文件名为 `huzf.db`；旧变量 `XUI_DB_FOLDER` 仍兼容 |
+| `HUZF_LOG_FOLDER` | `/var/log/huzf` | 日志目录；旧变量 `XUI_LOG_FOLDER` 仍兼容 |
+| `HUZF_BIN_FOLDER` | 可执行文件同级 `bin/`；Docker 为 `/app/bin` | Xray 配置与 Geo 数据目录；旧变量 `XUI_BIN_FOLDER` 仍兼容 |
 | `XRAY_BINARY_PATH` | `/usr/local/huzf/bin/xray` | Xray 可执行文件路径 |
 | `XRAY_LOCATION_ASSET` | `/app/bin` | Xray 查找 `geoip.dat` / `geosite.dat` 的目录 |
-| `XUI_LOG_LEVEL` | `info` | `debug` / `info` / `notice` / `warning` / `error` |
-| `XUI_DEBUG` | `false` | 调试模式，从磁盘读取模板与静态资源 |
+| `HUZF_LOG_LEVEL` | `info` | `debug` / `info` / `notice` / `warning` / `error`；旧变量 `XUI_LOG_LEVEL` 仍兼容 |
+| `HUZF_DEBUG` | `false` | 调试模式，从磁盘读取模板与静态资源；旧变量 `XUI_DEBUG` 仍兼容 |
 | `XRAY_VMESS_AEAD_FORCED` | `false` | 是否强制 VMess AEAD |
 
 ---
@@ -170,8 +170,8 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/deploy/
 1. 首次登录后立即修改账号密码，并开启 TOTP 两步验证。
 2. 面板端口不要直接暴露公网，使用域名 + HTTPS 反代。
 3. 防火墙只放行 80/443 与业务节点端口，订阅端口按需收口。
-4. 定期备份 `/etc/x-ui/huzf.db`（Docker 为 `./db/huzf.db`）。
-5. 只在可信网络中使用 `XUI_DEBUG=true`。
+4. 定期备份 `/etc/huzf/huzf.db`（Docker 为 `./db/huzf.db`）。
+5. 只在可信网络中使用 `HUZF_DEBUG=true`（旧变量 `XUI_DEBUG` 仍兼容）。
 
 ---
 
@@ -188,7 +188,7 @@ go build -o huzf main.go
 
 ```bash
 mkdir -p tmp/bin tmp/data tmp/log
-XUI_DEBUG=true XUI_BIN_FOLDER=tmp/bin XUI_DB_FOLDER=tmp/data XUI_LOG_FOLDER=tmp/log ./huzf
+HUZF_DEBUG=true HUZF_BIN_FOLDER=tmp/bin HUZF_DB_FOLDER=tmp/data HUZF_LOG_FOLDER=tmp/log ./huzf
 ```
 
 ### 目录结构

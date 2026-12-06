@@ -10,7 +10,6 @@ import (
 	"io/fs"
 	"log"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 
@@ -27,8 +26,8 @@ import (
 var db *gorm.DB
 
 const (
-	defaultUsername = "admin"
-	defaultPassword = "admin"
+	defaultUsername = "huzf"
+	defaultPassword = "huzf"
 )
 
 func initModels() error {
@@ -48,6 +47,111 @@ func initModels() error {
 			return err
 		}
 	}
+	return nil
+}
+
+// legacyDBCandidates returns legacy files in precedence order. Configured
+// former database folders are checked before a possibly stale sibling x-ui.db.
+func legacyDBCandidates(dbPath string, legacyDBFolders ...string) []string {
+	currentDir := filepath.Clean(filepath.Dir(dbPath))
+	candidates := make([]string, 0, 1+2*len(legacyDBFolders))
+	seen := make(map[string]struct{})
+	appendCandidate := func(candidate string) {
+		candidate = filepath.Clean(candidate)
+		if candidate == filepath.Clean(dbPath) {
+			return
+		}
+		if _, exists := seen[candidate]; exists {
+			return
+		}
+		seen[candidate] = struct{}{}
+		candidates = append(candidates, candidate)
+	}
+
+	for _, legacyDBFolder := range legacyDBFolders {
+		appendCandidate(filepath.Join(legacyDBFolder, "huzf.db"))
+		appendCandidate(filepath.Join(legacyDBFolder, "x-ui.db"))
+	}
+	appendCandidate(filepath.Join(currentDir, "x-ui.db"))
+	return candidates
+}
+
+func firstExistingDB(candidates []string) (string, error) {
+	for _, candidate := range candidates {
+		if _, err := os.Stat(candidate); err == nil {
+			return candidate, nil
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+	}
+	return "", nil
+}
+
+// migrateLegacyDB copies the best available legacy SQLite database into huzf.db
+// without removing its source. VACUUM INTO includes committed WAL content.
+func migrateLegacyDB(dbPath string) error {
+	return migrateLegacyDBFromPaths(dbPath, config.GetLegacyDBFolders()...)
+}
+
+func migrateLegacyDBFromPaths(dbPath string, legacyDBFolders ...string) error {
+	if filepath.Base(dbPath) != "huzf.db" {
+		return nil
+	}
+
+	if _, err := os.Stat(dbPath); err == nil {
+		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+
+	legacyPath, err := firstExistingDB(legacyDBCandidates(dbPath, legacyDBFolders...))
+	if err != nil {
+		return err
+	}
+	if legacyPath == "" {
+		return nil
+	}
+
+	tempFile, err := os.CreateTemp(filepath.Dir(dbPath), ".huzf-db-migration-*.db")
+	if err != nil {
+		return fmt.Errorf("create temporary database migration file: %w", err)
+	}
+	tempPath := tempFile.Name()
+	if err := tempFile.Close(); err != nil {
+		_ = os.Remove(tempPath)
+		return fmt.Errorf("close temporary database migration file: %w", err)
+	}
+	if err := os.Remove(tempPath); err != nil {
+		return fmt.Errorf("prepare temporary database migration file: %w", err)
+	}
+	defer os.Remove(tempPath)
+
+	legacyDB, err := gorm.Open(sqlite.Open(legacyPath), &gorm.Config{Logger: logger.Discard})
+	if err != nil {
+		return fmt.Errorf("open legacy database %q: %w", legacyPath, err)
+	}
+	sqlDB, err := legacyDB.DB()
+	if err != nil {
+		return err
+	}
+	if err := legacyDB.Exec("VACUUM INTO ?", tempPath).Error; err != nil {
+		_ = sqlDB.Close()
+		return fmt.Errorf("copy legacy database to new filename: %w", err)
+	}
+	if err := sqlDB.Close(); err != nil {
+		return fmt.Errorf("close legacy database after copy: %w", err)
+	}
+
+	if err := ValidateSQLiteDB(tempPath); err != nil {
+		return fmt.Errorf("validate copied database: %w", err)
+	}
+	if err := os.Link(tempPath, dbPath); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return nil
+		}
+		return fmt.Errorf("install migrated database: %w", err)
+	}
+	log.Printf("Migrated database from %s to %s; legacy database retained", legacyPath, dbPath)
 	return nil
 }
 
@@ -122,77 +226,10 @@ func isTableEmpty(tableName string) (bool, error) {
 	return count == 0, err
 }
 
-// migrateLegacyDB copies the legacy x-ui.db into huzf.db without removing the source.
-// VACUUM INTO creates a consistent SQLite snapshot, including committed WAL content.
-func migrateLegacyDB(dbPath string) error {
-	if filepath.Base(dbPath) != "huzf.db" {
-		return nil
-	}
-
-	if _, err := os.Stat(dbPath); err == nil {
-		return nil
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-
-	legacyPath := filepath.Join(filepath.Dir(dbPath), "x-ui.db")
-	if _, err := os.Stat(legacyPath); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		return err
-	}
-
-	tempFile, err := os.CreateTemp(filepath.Dir(dbPath), ".huzf-db-migration-*.db")
-	if err != nil {
-		return fmt.Errorf("create temporary database migration file: %w", err)
-	}
-	tempPath := tempFile.Name()
-	if err := tempFile.Close(); err != nil {
-		_ = os.Remove(tempPath)
-		return fmt.Errorf("close temporary database migration file: %w", err)
-	}
-	if err := os.Remove(tempPath); err != nil {
-		return fmt.Errorf("prepare temporary database migration file: %w", err)
-	}
-	defer os.Remove(tempPath)
-
-	legacyDB, err := gorm.Open(sqlite.Open(legacyPath), &gorm.Config{Logger: logger.Discard})
-	if err != nil {
-		return fmt.Errorf("open legacy database %q: %w", legacyPath, err)
-	}
-	sqlDB, err := legacyDB.DB()
-	if err != nil {
-		return err
-	}
-	// SQLite parameters are supported by VACUUM INTO; this avoids interpolating a path into SQL.
-	if err := legacyDB.Exec("VACUUM INTO ?", tempPath).Error; err != nil {
-		_ = sqlDB.Close()
-		return fmt.Errorf("copy legacy database to new filename: %w", err)
-	}
-	if err := sqlDB.Close(); err != nil {
-		return fmt.Errorf("close legacy database after copy: %w", err)
-	}
-
-	if err := ValidateSQLiteDB(tempPath); err != nil {
-		return fmt.Errorf("validate copied database: %w", err)
-	}
-	// Linking is atomic and refuses to overwrite a target created concurrently.
-	if err := os.Link(tempPath, dbPath); err != nil {
-		if errors.Is(err, fs.ErrExist) {
-			return nil
-		}
-		return fmt.Errorf("install migrated database: %w", err)
-	}
-	log.Printf("Migrated database from %s to %s; legacy database retained", legacyPath, dbPath)
-	return nil
-}
-
 // InitDB sets up the database connection, migrates models, and runs seeders.
 func InitDB(dbPath string) error {
-	dir := path.Dir(dbPath)
-	err := os.MkdirAll(dir, fs.ModePerm)
-	if err != nil {
+	dir := filepath.Dir(dbPath)
+	if err := os.MkdirAll(dir, fs.ModePerm); err != nil {
 		return err
 	}
 	if err := migrateLegacyDB(dbPath); err != nil {
@@ -210,10 +247,11 @@ func InitDB(dbPath string) error {
 	c := &gorm.Config{
 		Logger: gormLogger,
 	}
-	db, err = gorm.Open(sqlite.Open(dbPath), c)
+	openedDB, err := gorm.Open(sqlite.Open(dbPath), c)
 	if err != nil {
 		return err
 	}
+	db = openedDB
 
 	if err := initModels(); err != nil {
 		return err

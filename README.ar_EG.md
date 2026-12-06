@@ -45,7 +45,7 @@ huzf لوحة ويب لإدارة Xray-core. الخادم مكتوب بـ Go (Gi
 | :--- | :--- |
 | عنوان اللوحة | `http://<server-ip>:2053/` |
 | منفذ الاشتراك | `2096` (`/sub/`، `/json/`، `/clash/`) |
-| المستخدم / كلمة المرور | `admin` / `admin` — غيّرها فوراً |
+| المستخدم / كلمة المرور | `huzf` / `huzf` عند إنشاء قاعدة بيانات جديدة — غيّرها فوراً |
 | ملف قاعدة البيانات | `huzf.db` (يُنقل `x-ui.db` القديم عند أول تشغيل ويُحتفظ به) |
 | لغة الواجهة | `en-US` |
 
@@ -67,7 +67,7 @@ bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.s
 bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.sh) v1.0.0
 ```
 
-مجلد التثبيت `/usr/local/huzf`، قاعدة البيانات `/etc/x-ui/huzf.db`، السجلات `/var/log/x-ui/`.
+مجلد التثبيت `/usr/local/huzf`، قاعدة البيانات `/etc/huzf/huzf.db`، السجلات `/var/log/huzf/`. عند الترقية، تُنسخ قاعدة البيانات القديمة من `/etc/x-ui` أولاً ويُحتفظ بالمصدر.
 
 ### 2. نشر Docker بأمر واحد
 

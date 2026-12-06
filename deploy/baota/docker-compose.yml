@@ -7,11 +7,10 @@ services:
     # 安全收口：防火墙只放行 80/443 与入站端口，封锁 2053/2096 的公网直连。
     network_mode: host
     volumes:
-      - ./db/:/etc/x-ui/
+      - ./db/:/etc/huzf/
       - ./cert/:/root/cert/
     environment:
       TZ: Asia/Shanghai
       XRAY_VMESS_AEAD_FORCED: "false"
-      XUI_ENABLE_FAIL2BAN: "true"
     tty: true
     restart: unless-stopped
