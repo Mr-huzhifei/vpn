@@ -1,8 +1,12 @@
 #!/bin/sh
-# Sync docs/wiki/*.md to the GitHub wiki repo.
+# Sync Wiki-formatted Markdown pages to the GitHub Wiki repository.
 #
 # Usage:
 #   sh docs/wiki/push-wiki.sh [owner/repo]
+#   WIKI_SOURCE_DIR=/path/to/final/source/docs/wiki sh docs/wiki/push-wiki.sh
+#
+# Source selection: WIKI_SOURCE_DIR when set, otherwise this repository's
+# docs/wiki directory. Pages are copied as-is to preserve their Wiki format.
 #
 # Token resolution (first hit wins):
 #   1. $GITHUB_TOKEN
@@ -29,7 +33,17 @@ fi
 
 OWNER="${REPO%%/*}"
 NAME="${REPO##*/}"
-SRC="$(cd "$(dirname "$0")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+if [ -n "${WIKI_SOURCE_DIR:-}" ]; then
+    SRC=$(cd "$WIKI_SOURCE_DIR" && pwd)
+else
+    SRC="$SCRIPT_DIR"
+fi
+if [ ! -d "$SRC" ] || ! ls "$SRC"/*.md >/dev/null 2>&1; then
+    echo "ERROR: no Markdown Wiki pages found in $SRC" >&2
+    exit 1
+fi
+echo "Wiki Markdown source: $SRC"
 URL="https://github.com/${OWNER}/${NAME}.wiki.git"
 
 # Never let git-credential-manager pop up and hijack the request.
