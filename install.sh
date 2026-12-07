@@ -42,11 +42,12 @@ fetch_text() {
     local url="$1"
     local final_url
     final_url=$(mirror_url "$url")
-    if curl "${download_opts[@]}" -s "$final_url"; then
+    if curl --fail --location --silent --show-error --connect-timeout 15 --max-time 60 --retry 2 --retry-delay 2 "$final_url"; then
         return 0
     fi
     if [[ "$final_url" != "$url" ]]; then
-        curl "${download_opts[@]}" -s "$url"
+        echo -e "${yellow}Mirror fetch failed; retrying GitHub directly...${plain}" >&2
+        curl --fail --location --silent --show-error --connect-timeout 15 --max-time 60 --retry 2 --retry-delay 2 "$url"
         return $?
     fi
     return 1
@@ -131,6 +132,80 @@ is_port_in_use() {
     return 1
 }
 
+stop_service_bounded() {
+    local service="$1"
+    local state_output
+    local state_rc
+    if [[ "$release" == "alpine" ]]; then
+        if [[ ! -x "/etc/init.d/${service}" ]]; then
+            echo -e "${green}${service} service is not installed; skip stop.${plain}"
+            return 0
+        fi
+        echo -e "${yellow}Checking ${service} service state...${plain}"
+        state_output=$(timeout 10s rc-service "$service" status 2>&1)
+        state_rc=$?
+        if [[ "$state_output" == *"status: started"* ]]; then
+            :
+        elif [[ "$state_output" == *"status: stopped"* || "$state_output" == *"status: crashed"* ]]; then
+            echo -e "${green}${service} service is not active; skip stop.${plain}"
+            return 0
+        else
+            echo -e "${red}Could not determine ${service} service state (exit ${state_rc}): ${state_output}${plain}" >&2
+            return 1
+        fi
+    else
+        echo -e "${yellow}Checking ${service} service state...${plain}"
+        state_output=$(timeout 10s systemctl is-active "$service" 2>&1)
+        state_rc=$?
+        case "$state_output" in
+            active|activating|deactivating) ;;
+            inactive|failed|unknown)
+                echo -e "${green}${service} service is not active; skip stop.${plain}"
+                return 0
+                ;;
+            *)
+                echo -e "${red}Could not determine ${service} service state (exit ${state_rc}): ${state_output}${plain}" >&2
+                return 1
+                ;;
+        esac
+    fi
+
+    echo -e "${yellow}Stopping ${service} service (timeout: 120s)...${plain}"
+    if [[ "$release" == "alpine" ]]; then
+        timeout 120s rc-service "$service" stop || {
+            echo -e "${red}Timed out or failed stopping ${service}; refusing to replace files while it may still be running.${plain}" >&2
+            return 1
+        }
+    else
+        timeout 10s systemctl --no-block stop "$service" || {
+            echo -e "${red}Failed to request stop for ${service}; refusing to replace files.${plain}" >&2
+            return 1
+        }
+        local elapsed=0
+        while (( elapsed < 120 )); do
+            state_output=$(timeout 10s systemctl show "$service" --property=ActiveState --value 2>&1)
+            state_rc=$?
+            case "$state_output" in
+                inactive|failed|unknown) break ;;
+            esac
+            if [[ "$state_rc" -ne 0 ]]; then
+                echo -e "${red}Could not verify ${service} stopped: ${state_output}${plain}" >&2
+                return 1
+            fi
+            sleep 1
+            ((elapsed += 1))
+        done
+        case "$state_output" in
+            inactive|failed) ;;
+            *)
+                echo -e "${red}Timed out stopping ${service}; current state: ${state_output}. Refusing to replace files.${plain}" >&2
+                return 1
+                ;;
+        esac
+    fi
+    echo -e "${green}${service} service stopped.${plain}"
+}
+
 install_base() {
     case "${release}" in
         ubuntu | debian | armbian)
@@ -169,11 +244,7 @@ migrate_legacy_install() {
     if [[ "$xui_folder" == "/usr/local/huzf" && -x "$legacy_folder/x-ui" && ! -x "$xui_folder/huzf" ]]; then
         echo -e "${yellow}Migrating existing panel executable and files; legacy database in /etc/x-ui will be copied to /etc/huzf on first start.${plain}"
         if [[ "${HUZF_STOP_LEGACY_XUI:-}" == "1" ]]; then
-            if [[ $release == "alpine" ]]; then
-                rc-service x-ui stop >/dev/null 2>&1 || true
-            else
-                systemctl stop x-ui >/dev/null 2>&1 || true
-            fi
+            stop_service_bounded x-ui || return 1
         else
             echo -e "${yellow}Leaving legacy x-ui service untouched to avoid dropping an SSH/proxy session.${plain}"
         fi
@@ -1058,25 +1129,26 @@ install_huzf() {
     fi
     if [[ $release == "alpine" ]]; then
         if [[ "$has_legacy_xui" == true ]]; then
-            rc-service x-ui stop 2>/dev/null || true
+            stop_service_bounded x-ui || exit 1
             rc-update del x-ui 2>/dev/null || true
             rm -f /etc/init.d/x-ui
         else
             echo -e "${yellow}No legacy x-ui binary found; leaving any unrelated x-ui service untouched.${plain}"
         fi
-        rc-service huzf stop 2>/dev/null || true
+        stop_service_bounded huzf || exit 1
     else
         if [[ "$has_legacy_xui" == true ]]; then
-            systemctl stop x-ui 2>/dev/null || true
+            stop_service_bounded x-ui || exit 1
             systemctl disable x-ui 2>/dev/null || true
             rm -f "${xui_service}/x-ui.service"
         else
             echo -e "${yellow}No legacy x-ui binary found; leaving any unrelated x-ui service untouched.${plain}"
         fi
-        systemctl stop huzf 2>/dev/null || true
+        stop_service_bounded huzf || exit 1
     fi
     systemctl daemon-reload 2>/dev/null || true
     mkdir -p "$xui_folder"
+    echo -e "${green}Legacy service handling complete; extracting panel package...${plain}"
     if [[ -e ${xui_folder}/ ]]; then
         rm -f "${xui_folder}/x-ui" "${xui_folder}/x-ui.sh" \
             "${xui_folder}/x-ui.service" "${xui_folder}/x-ui.service.debian" \
@@ -1084,8 +1156,9 @@ install_huzf() {
     fi
 
     # Extract panel package and keep old database/config files in place.
+    echo -e "${green}Extracting panel package (this may take a moment)...${plain}"
     package_dir=$(mktemp -d)
-    tar -zxf huzf-linux-$(arch).tar.gz -C "$package_dir" || { rm -rf "$package_dir"; exit 1; }
+    tar -zxf "huzf-linux-$(arch).tar.gz" -C "$package_dir" || { rm -rf "$package_dir"; echo -e "${red}Panel package extraction failed.${plain}" >&2; exit 1; }
     rm -f huzf-linux-$(arch).tar.gz
     if [[ -f "$package_dir/huzf/huzf" ]]; then
         cp -f "$package_dir/huzf/huzf" "$xui_folder/huzf"
@@ -1112,8 +1185,14 @@ install_huzf() {
     rm -rf "$package_dir"
     chmod +x "$xui_folder/huzf" "$xui_folder/huzf.sh"
     mkdir -p /usr/local/huzf/bin
-    migrate_legacy_install
-    install_xray_kernel
+    migrate_legacy_install || {
+        echo -e "${red}Legacy installation migration failed.${plain}" >&2
+        exit 1
+    }
+    install_xray_kernel || {
+        echo -e "${red}Xray kernel installation failed; aborting before service startup.${plain}" >&2
+        exit 1
+    }
 
     # Update huzf cli and se set permission
     mv -f /usr/bin/huzf-temp /usr/bin/huzf
