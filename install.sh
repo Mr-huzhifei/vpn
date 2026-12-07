@@ -810,6 +810,53 @@ prompt_and_setup_ssl() {
 }
 
 config_after_install() {
+    if [[ "${HUZF_INSTALL_NONINTERACTIVE:-}" == "1" ]]; then
+        local config_webBasePath config_username config_password config_port ssl_host settings has_default web_base_path_value access_path
+        [[ -s "${HUZF_SSL_CERT_FILE:-}" && -s "${HUZF_SSL_KEY_FILE:-}" ]] || {
+            echo -e "${red}Self-signed certificate files are missing or empty.${plain}" >&2
+            return 1
+        }
+        settings=$("${xui_folder}/huzf" setting -show true) || return 1
+        has_default=$(printf '%s\n' "$settings" | awk -F': ' '/hasDefaultCredential:/ {print $2; exit}')
+        config_port=$(printf '%s\n' "$settings" | awk -F': ' '/^port:/ {print $2; exit}')
+        web_base_path_value=$(printf '%s\n' "$settings" | awk -F': ' '/^webBasePath:/ {print $2; exit}')
+        config_webBasePath=${web_base_path_value#/}
+        [[ -n "$config_webBasePath" ]] || config_webBasePath="/"
+        ssl_host="${HUZF_SSL_HOST:-localhost}"
+        if [[ "$has_default" == "true" ]]; then
+            config_webBasePath=$(gen_random_string 24)
+            config_username=$(gen_random_string 12)
+            config_password=$(gen_random_string 20)
+            if command -v shuf >/dev/null 2>&1; then
+                config_port=$(shuf -i 1024-62000 -n 1)
+            else
+                config_port=$(( ( $(od -An -N2 -tu2 /dev/urandom | tr -d ' ') % 60977 ) + 1024 ))
+            fi
+            "${xui_folder}/huzf" setting -username "$config_username" -password "$config_password" -port "$config_port" -webBasePath "$config_webBasePath" || return 1
+            echo -e "${yellow}New username: ${config_username}${plain}"
+            echo -e "${yellow}New password: ${config_password}${plain}"
+        else
+            [[ -n "$config_port" && -n "$config_webBasePath" ]] || {
+                echo -e "${red}Could not read the existing panel port and web base path.${plain}" >&2
+                return 1
+            }
+            echo -e "${green}Existing panel credentials and access settings are preserved.${plain}"
+        fi
+        "${xui_folder}/huzf" cert -webCert "$HUZF_SSL_CERT_FILE" -webCertKey "$HUZF_SSL_KEY_FILE" || return 1
+        "${xui_folder}/huzf" migrate || return 1
+        if [[ "$config_webBasePath" == "/" || -z "$config_webBasePath" ]]; then
+            access_path="/"
+        else
+            access_path="/${config_webBasePath#/}"
+        fi
+        echo -e "${green}huzf one-click installation configured with a self-signed certificate.${plain}"
+        echo -e "${yellow}Port: ${config_port}${plain}"
+        echo -e "${yellow}WebBasePath: ${config_webBasePath}${plain}"
+        echo -e "${yellow}Access URL: https://${ssl_host}:${config_port}${access_path}${plain}"
+        echo -e "${yellow}Browsers will warn because this certificate is self-signed; add trust only if you understand the risk.${plain}"
+        return 0
+    fi
+
     local existing_hasDefaultCredential=$(${xui_folder}/huzf setting -show true | grep -Eo 'hasDefaultCredential: .+' | awk '{print $2}')
     local existing_webBasePath=$(${xui_folder}/huzf setting -show true | grep -Eo 'webBasePath: .+' | awk '{print $2}' | sed 's#^/##')
     local existing_port=$(${xui_folder}/huzf setting -show true | grep -Eo 'port: .+' | awk '{print $2}')
@@ -1056,7 +1103,10 @@ install_huzf() {
     chmod +x /usr/bin/huzf
     rm -f /usr/bin/x-ui
     mkdir -p "${HUZF_LOG_FOLDER:-${XUI_LOG_FOLDER:-/var/log/huzf}}"
-    config_after_install
+    config_after_install || {
+        echo -e "${red}Panel configuration failed; refusing to continue with service startup.${plain}" >&2
+        exit 1
+    }
 
     # Etckeeper compatibility
     if [ -d "/etc/.git" ]; then
@@ -1180,5 +1230,5 @@ install_huzf() {
 }
 
 echo -e "${green}Running...${plain}"
-install_base
-install_huzf $1
+install_base || exit 1
+install_huzf "$1"

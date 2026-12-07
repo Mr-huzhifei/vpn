@@ -149,6 +149,15 @@ func resetSetting() error {
 }
 
 // showSetting displays the current panel settings if show is true.
+func hasDefaultCredentials(username, passwordHash string) bool {
+	for _, defaults := range [][2]string{{"huzf", "huzf"}, {"admin", "admin"}} {
+		if username == defaults[0] && crypto.CheckPasswordHash(passwordHash, defaults[1]) {
+			return true
+		}
+	}
+	return false
+}
+
 func showSetting(show bool) {
 	if show {
 		settingService := service.SettingService{}
@@ -188,9 +197,7 @@ func showSetting(show bool) {
 			fmt.Println("Panel is secure with SSL")
 		}
 
-		hasDefaultCredential := func() bool {
-			return userModel.Username == "admin" && crypto.CheckPasswordHash(userModel.Password, "admin")
-		}()
+		hasDefaultCredential := hasDefaultCredentials(userModel.Username, userModel.Password)
 
 		fmt.Println("hasDefaultCredential:", hasDefaultCredential)
 		fmt.Println("port:", port)
