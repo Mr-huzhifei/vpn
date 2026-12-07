@@ -168,10 +168,14 @@ migrate_legacy_install() {
     local legacy_binary=""
     if [[ "$xui_folder" == "/usr/local/huzf" && -x "$legacy_folder/x-ui" && ! -x "$xui_folder/huzf" ]]; then
         echo -e "${yellow}Migrating existing panel executable and files; legacy database in /etc/x-ui will be copied to /etc/huzf on first start.${plain}"
-        if [[ $release == "alpine" ]]; then
-            rc-service x-ui stop >/dev/null 2>&1 || true
+        if [[ "${HUZF_STOP_LEGACY_XUI:-}" == "1" ]]; then
+            if [[ $release == "alpine" ]]; then
+                rc-service x-ui stop >/dev/null 2>&1 || true
+            else
+                systemctl stop x-ui >/dev/null 2>&1 || true
+            fi
         else
-            systemctl stop x-ui >/dev/null 2>&1 || true
+            echo -e "${yellow}Leaving legacy x-ui service untouched to avoid dropping an SSH/proxy session.${plain}"
         fi
         mkdir -p "$xui_folder"
         cp -a "$legacy_folder/." "$xui_folder/"
@@ -1046,16 +1050,29 @@ install_huzf() {
         exit 1
     fi
 
-    # Stop legacy/current services without removing user data.
+    # Stop only a recognized legacy panel service. Do not touch an unrelated
+    # service merely because it happens to be named x-ui.
+    local has_legacy_xui=false
+    if [[ -x /usr/local/x-ui/x-ui || -x "$xui_folder/x-ui" ]]; then
+        has_legacy_xui=true
+    fi
     if [[ $release == "alpine" ]]; then
-        rc-service x-ui stop 2>/dev/null || true
-        rc-update del x-ui 2>/dev/null || true
-        rm -f /etc/init.d/x-ui
+        if [[ "$has_legacy_xui" == true ]]; then
+            rc-service x-ui stop 2>/dev/null || true
+            rc-update del x-ui 2>/dev/null || true
+            rm -f /etc/init.d/x-ui
+        else
+            echo -e "${yellow}No legacy x-ui binary found; leaving any unrelated x-ui service untouched.${plain}"
+        fi
         rc-service huzf stop 2>/dev/null || true
     else
-        systemctl stop x-ui 2>/dev/null || true
-        systemctl disable x-ui 2>/dev/null || true
-        rm -f "${xui_service}/x-ui.service"
+        if [[ "$has_legacy_xui" == true ]]; then
+            systemctl stop x-ui 2>/dev/null || true
+            systemctl disable x-ui 2>/dev/null || true
+            rm -f "${xui_service}/x-ui.service"
+        else
+            echo -e "${yellow}No legacy x-ui binary found; leaving any unrelated x-ui service untouched.${plain}"
+        fi
         systemctl stop huzf 2>/dev/null || true
     fi
     systemctl daemon-reload 2>/dev/null || true

@@ -198,5 +198,39 @@ export HUZF_SSL_CERT_FILE="$CERT_FILE"
 export HUZF_SSL_KEY_FILE="$KEY_FILE"
 export HUZF_SSL_HOST="${HUZF_CERT_DOMAIN:-$cert_host}"
 
-printf '\nStarting the project installer...\n'
-bash -c 'bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.sh)'
+# Run the installer detached: replacing a legacy x-ui service can drop the
+# current SSH path (for example, when SSH itself travels through its Xray core).
+# Keep the process and its logs alive after the terminal disconnects.
+RUNNER=$(mktemp /root/huzf-native-install.XXXXXX)
+cat > "$RUNNER" <<'RUNNER_EOF'
+#!/bin/bash
+set -e
+LOCK_DIR='/run/lock/huzf-native-installer.lock'
+mkdir -p /run/lock
+if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+    printf 'Another huzf installer is already running (lock: %s).\n' "$LOCK_DIR" >&2
+    exit 1
+fi
+cleanup() {
+    rmdir "$LOCK_DIR" 2>/dev/null || true
+    rm -f "$0"
+}
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+bash -c 'bash <(curl -fLsS https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.sh)'
+RUNNER_EOF
+chmod 700 "$RUNNER"
+INSTALL_LOG='/var/log/huzf-native-install.log'
+nohup bash "$RUNNER" > "$INSTALL_LOG" 2>&1 </dev/null &
+install_pid=$!
+sleep 1
+if ! kill -0 "$install_pid" 2>/dev/null; then
+    printf 'Installer failed to start; recent log output:\n' >&2
+    tail -n 40 "$INSTALL_LOG" >&2 || true
+    exit 1
+fi
+printf '\nInstaller continues in the background (PID %s).\n' "$install_pid"
+printf 'Follow progress after reconnecting: tail -f %s\n' "$INSTALL_LOG"
+printf 'The SSH session may disconnect while the legacy panel service is replaced.\n'
