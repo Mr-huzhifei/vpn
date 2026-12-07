@@ -1231,4 +1231,4 @@ install_huzf() {
 
 echo -e "${green}Running...${plain}"
 install_base || exit 1
-install_huzf "$1"
+install_huzf "$@"
