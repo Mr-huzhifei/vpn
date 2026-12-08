@@ -487,6 +487,7 @@ current_settings=$(docker run --rm \
     -v /etc/huzf:/etc/huzf \
     -v /root/cert/huzf:/root/cert/huzf \
     -v /var/log/huzf:/var/log/huzf \
+    -v huzf_geo:/app/bin \
     --entrypoint /app/huzf "$IMAGE" setting -show true) || { echo 'Could not read panel settings before container start.' >&2; exit 1; }
 current_port=$(printf '%s\n' "$current_settings" | awk -F': ' '/^port:/ {print $2; exit}')
 current_base_path=$(printf '%s\n' "$current_settings" | awk -F': ' '/^webBasePath:/ {print $2; exit}')
