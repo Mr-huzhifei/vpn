@@ -214,6 +214,7 @@ HUZF_DEBUG=true HUZF_BIN_FOLDER=tmp/bin HUZF_DB_FOLDER=tmp/data HUZF_LOG_FOLDER=
 ## 📚 文档
 
 - [部署与反代文档](docs/deployment.md)
+- [Wiki 页面发布脚本说明](docs/wiki/push-wiki.md)
 - [发布流程](docs/release-process.md)
 - [变更记录](CHANGELOG.md)
 
