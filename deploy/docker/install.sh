@@ -55,26 +55,95 @@ done
 
 # 4. 准备目录与配置
 mkdir -p "$INSTALL_DIR/db" "$INSTALL_DIR/cert"
+chmod 700 "$INSTALL_DIR/db" "$INSTALL_DIR/cert"
 cd "$INSTALL_DIR"
 if [ -f docker-compose.yml ]; then
     info "检测到已有 docker-compose.yml，保留现有配置"
 else
     curl -fsSL "$COMPOSE_URL" -o docker-compose.yml
 fi
+# This installer edits the DB in INSTALL_DIR/db; reject compose files that do
+# not mount that exact directory into the panel's database directory.
+COMPOSE_CONFIG_TMP="$INSTALL_DIR/.compose-config.$$"
+docker compose config --format json > "$COMPOSE_CONFIG_TMP" || error 'docker compose config validation failed'
+if ! grep -Fq "\"source\": \"$INSTALL_DIR/db\"" "$COMPOSE_CONFIG_TMP" || \
+    ! grep -Fq '"target": "/etc/huzf"' "$COMPOSE_CONFIG_TMP"; then
+    rm -f "$COMPOSE_CONFIG_TMP"
+    error "compose file must bind ${INSTALL_DIR}/db to /etc/huzf for safe credential initialization"
+fi
+rm -f "$COMPOSE_CONFIG_TMP"
 sed -i "s|image: ghcr.io/mr-huzhifei/vpn:.*|image: ghcr.io/mr-huzhifei/vpn:${TAG}|" docker-compose.yml
 
-# 5. 拉取并启动
+# 5. Pull image; initialize secure first-login credentials before exposing the panel.
 info "拉取镜像 ghcr.io/mr-huzhifei/vpn:${TAG} ..."
 docker compose pull
+CURRENT_SETTINGS=$(docker compose run --rm --no-deps --entrypoint /app/huzf huzf setting -show true 2>&1) || {
+    printf '%s\n' "$CURRENT_SETTINGS" >&2
+    error "无法初始化或读取数据库设置；面板尚未启动"
+}
+HAS_DEFAULT=$(printf '%s\n' "$CURRENT_SETTINGS" | awk -F': ' '/^hasDefaultCredential:/ {print $2; exit}')
+if [ "$HAS_DEFAULT" = true ]; then
+    RANDOM_VALUES=$(docker compose run --rm --no-deps --entrypoint /bin/sh huzf \
+        -c 'openssl rand -hex 8; openssl rand -hex 16; openssl rand -hex 16') || error "容器无法生成首次登录凭据"
+    set -- $RANDOM_VALUES
+    [ "$#" -eq 3 ] || error "随机凭据生成结果无效"
+    USERNAME=$1
+    PASSWORD=$2
+    WEB_BASE_PATH=$3
+    info "检测到新数据库，正在设置随机凭据和面板路径..."
+    INIT_OUTPUT=$(docker compose run --rm --no-deps --entrypoint /app/huzf huzf \
+        setting -username "$USERNAME" -password "$PASSWORD" -webBasePath "$WEB_BASE_PATH" 2>&1) || {
+        printf '%s\n' "$INIT_OUTPUT" >&2
+        error "初始化新数据库凭据失败；面板尚未启动"
+    }
+    case "$INIT_OUTPUT" in
+        *"Username and password updated successfully"*) ;;
+        *) printf '%s\n' "$INIT_OUTPUT" >&2; error "面板未确认随机凭据设置成功；面板尚未启动" ;;
+    esac
+    CURRENT_SETTINGS=$(docker compose run --rm --no-deps --entrypoint /app/huzf huzf setting -show true 2>&1) || {
+        printf '%s\n' "$CURRENT_SETTINGS" >&2
+        error "无法验证更新后的数据库设置；面板尚未启动"
+    }
+    printf '%s\n' "$CURRENT_SETTINGS" | grep -Fq 'hasDefaultCredential: false' || error "数据库仍使用默认凭据，拒绝启动面板"
+    ACTUAL_BASE_PATH=$(printf '%s\n' "$CURRENT_SETTINGS" | awk -F': ' '/^webBasePath:/ {print $2; exit}')
+    case "$ACTUAL_BASE_PATH" in
+        "/$WEB_BASE_PATH"|"/$WEB_BASE_PATH/") ;;
+        *) error "随机根路径未生效，拒绝启动面板" ;;
+    esac
+    printf '\n首次登录凭据（只显示一次，请立即保存）：\n用户名：%s\n密码：%s\n面板路径：/%s\n\n' \
+        "$USERNAME" "$PASSWORD" "$WEB_BASE_PATH"
+else
+    [ "$HAS_DEFAULT" = false ] || error "面板镜像未提供有效凭据状态，拒绝启动"
+fi
+PANEL_PORT=$(printf '%s\n' "$CURRENT_SETTINGS" | awk -F': ' '/^port:/ {print $2; exit}')
+PANEL_BASE_PATH=$(printf '%s\n' "$CURRENT_SETTINGS" | awk -F': ' '/^webBasePath:/ {print $2; exit}')
+PANEL_SCHEME=http
+if printf '%s\n' "$CURRENT_SETTINGS" | grep -Fq 'Panel is secure with SSL'; then
+    PANEL_SCHEME=https
+fi
+case "$PANEL_PORT" in ''|*[!0-9]*) error "数据库返回了无效的面板端口：$PANEL_PORT" ;; esac
+[ "$PANEL_PORT" -ge 1 ] && [ "$PANEL_PORT" -le 65535 ] || error "面板端口超出有效范围：$PANEL_PORT"
+case "$PANEL_BASE_PATH" in
+    ''|/) HEALTH_PATH=/ ;;
+    /*) HEALTH_PATH=$PANEL_BASE_PATH ;;
+    *) HEALTH_PATH="/$PANEL_BASE_PATH" ;;
+esac
 docker compose up -d
 
-# 6. 健康检查
+# 6. Check the configured port and base path (not assumed defaults).
 i=0
 while [ "$i" -lt 20 ]; do
-    if curl -fsS http://127.0.0.1:2053/ >/dev/null 2>&1; then
-        info "面板已在 127.0.0.1:2053 启动"
-        break
+    if [ "$PANEL_SCHEME" = https ]; then
+        panel_ready=$(curl -k -sS -o /dev/null -w '%{http_code}' --max-time 3 "https://127.0.0.1:${PANEL_PORT}${HEALTH_PATH}" 2>/dev/null || true)
+    else
+        panel_ready=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 3 "http://127.0.0.1:${PANEL_PORT}${HEALTH_PATH}" 2>/dev/null || true)
     fi
+    case "$panel_ready" in
+        [2-4][0-9][0-9])
+            info "面板已在 127.0.0.1:${PANEL_PORT}${HEALTH_PATH} 启动"
+            break
+            ;;
+    esac
     i=$((i + 1))
     sleep 1
 done
@@ -83,8 +152,8 @@ done
 cat <<EOF
 
 部署完成。
-  面板地址：http://<服务器IP>:2053/
-  默认账号：huzf / huzf（仅新数据库，首次登录后立即修改）
+  面板地址：${PANEL_SCHEME}://<服务器IP>:${PANEL_PORT}${HEALTH_PATH}
+  新数据库凭据如有变更，已在上方显示（仅显示一次）
   数据库：  ${INSTALL_DIR}/db/huzf.db
   管理命令：cd ${INSTALL_DIR} && docker compose logs -f | stop | restart | down
 

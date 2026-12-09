@@ -6,6 +6,17 @@ blue='\033[0;34m'
 yellow='\033[0;33m'
 plain='\033[0m'
 
+package_dir=''
+cli_temp=''
+cleanup_installer_temps() {
+    [[ -z "$package_dir" ]] || rm -rf -- "$package_dir"
+    [[ -z "$cli_temp" ]] || rm -f -- "$cli_temp"
+}
+trap cleanup_installer_temps EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 cur_dir=$(pwd)
 
 xui_folder="${XUI_MAIN_FOLDER:=/usr/local/huzf}"
@@ -70,6 +81,43 @@ fetch_file() {
     return 1
 }
 
+# Return 0 for a verified sidecar, 2 when an older release has no checksum,
+# and 1 for a real download/validation error.
+verify_asset_checksum() {
+    local url="$1" file="$2" checksum_url="${1}.sha256"
+    local checksum_file="${2}.sha256" final_url http_code rc expected actual
+    final_url=$(mirror_url "$checksum_url")
+    rm -f "$checksum_file"
+    http_code=$(curl --location --silent --show-error --connect-timeout 15 --max-time 60 \
+        --retry 2 --retry-delay 2 -o "$checksum_file" -w '%{http_code}' "$final_url")
+    rc=$?
+    if [[ ( "$rc" -ne 0 || "$http_code" != 200 ) && "$final_url" != "$checksum_url" ]]; then
+        echo -e "${yellow}Checksum mirror fetch failed; retrying GitHub directly...${plain}" >&2
+        http_code=$(curl --location --silent --show-error --connect-timeout 15 --max-time 60 \
+            --retry 2 --retry-delay 2 -o "$checksum_file" -w '%{http_code}' "$checksum_url")
+        rc=$?
+    fi
+    if [[ "$http_code" == 404 ]]; then
+        rm -f "$checksum_file"
+        echo -e "${yellow}No checksum published for this older release; continuing without checksum verification.${plain}" >&2
+        return 2
+    fi
+    if [[ "$rc" -ne 0 || "$http_code" != 200 || ! -s "$checksum_file" ]]; then
+        rm -f "$checksum_file"
+        echo -e "${red}Failed to download the release checksum (HTTP ${http_code:-unknown}).${plain}" >&2
+        return 1
+    fi
+    expected=$(awk 'NR == 1 {print $1}' "$checksum_file")
+    actual=$(sha256sum "$file" | awk '{print $1}') || { rm -f "$checksum_file"; return 1; }
+    rm -f "$checksum_file"
+    if [[ ! "$expected" =~ ^[0-9a-fA-F]{64}$ || "${expected,,}" != "$actual" ]]; then
+        echo -e "${red}Release checksum mismatch for $(basename "$file").${plain}" >&2
+        return 1
+    fi
+    echo -e "${green}Release checksum verified: ${actual}${plain}"
+    return 0
+}
+
 # check root
 [[ $EUID -ne 0 ]] && echo -e "${red}Fatal error: ${plain} Please run this script with root privilege \n " && exit 1
 
@@ -95,7 +143,7 @@ arch() {
         armv6* | armv6) echo 'armv6' ;;
         armv5* | armv5) echo 'armv5' ;;
         s390x) echo 's390x' ;;
-        *) echo -e "${green}Unsupported CPU architecture! ${plain}" && rm -f install.sh && exit 1 ;;
+        *) echo -e "${red}Unsupported CPU architecture: $(uname -m)${plain}" >&2; exit 1 ;;
     esac
 }
 
@@ -119,16 +167,44 @@ is_domain() {
 is_port_in_use() {
     local port="$1"
     if command -v ss > /dev/null 2>&1; then
-        ss -ltn 2> /dev/null | awk -v p=":${port}$" '$4 ~ p {exit 0} END {exit 1}'
+        # Do not use `exit` in the awk action here: END runs afterward and
+        # would override that status, making every port look available.
+        ss -ltn 2> /dev/null | awk -v p=":${port}$" '$4 ~ p {found=1} END {exit !found}'
         return
     fi
     if command -v netstat > /dev/null 2>&1; then
-        netstat -lnt 2> /dev/null | awk -v p=":${port} " '$4 ~ p {exit 0} END {exit 1}'
+        netstat -lnt 2> /dev/null | awk -v p=":${port}$" '$4 ~ p {found=1} END {exit !found}'
         return
     fi
     if command -v lsof > /dev/null 2>&1; then
-        lsof -nP -iTCP:${port} -sTCP:LISTEN > /dev/null 2>&1 && return 0
+        lsof -nP -iTCP:"${port}" -sTCP:LISTEN > /dev/null 2>&1 && return 0
     fi
+    return 1
+}
+
+normalize_panel_port() {
+    local port="$1"
+    [[ "$port" =~ ^[0-9]+$ ]] || return 1
+    # Strip leading zeros before arithmetic so Bash does not parse octal.
+    port="${port#"${port%%[!0]*}"}"
+    [[ -n "$port" && ${#port} -le 5 ]] || return 1
+    ((10#$port >= 1 && 10#$port <= 65535)) || return 1
+    printf '%s\n' "$port"
+}
+
+select_random_panel_port() {
+    local attempt port
+    for ((attempt = 0; attempt < 100; attempt++)); do
+        if command -v shuf >/dev/null 2>&1; then
+            port=$(shuf -i 1024-62000 -n 1) || return 1
+        else
+            port=$(( ( $(od -An -N2 -tu2 /dev/urandom | tr -d ' ') % 60977 ) + 1024 ))
+        fi
+        if [[ "$port" != 2096 ]] && ! is_port_in_use "$port"; then
+            printf '%s\n' "$port"
+            return 0
+        fi
+    done
     return 1
 }
 
@@ -207,32 +283,54 @@ stop_service_bounded() {
 }
 
 install_base() {
+    # Fail early when the detected service manager does not match this OS.
+    if [[ "$release" == alpine ]]; then
+        command -v rc-service >/dev/null 2>&1 && command -v rc-update >/dev/null 2>&1 || {
+            echo "Alpine OpenRC commands rc-service and rc-update are required." >&2
+            return 1
+        }
+    else
+        command -v systemctl >/dev/null 2>&1 || {
+            echo "systemd (systemctl) is required for native installation on ${release}." >&2
+            return 1
+        }
+    fi
+    # Do not fall back to apt on unknown distributions: that can mutate an
+    # unrelated system and gives a misleading impression of support.
     case "${release}" in
         ubuntu | debian | armbian)
-            apt-get update && apt-get install -y -q cron curl tar tzdata socat ca-certificates openssl jq
+            command -v apt-get >/dev/null 2>&1 || { echo "apt-get is required for ${release}." >&2; return 1; }
+            apt-get update && apt-get install -y -q cron curl tar tzdata socat ca-certificates openssl jq iproute2 coreutils
             ;;
         fedora | amzn | virtuozzo | rhel | almalinux | rocky | ol)
-            dnf -y update && dnf install -y -q cronie curl tar tzdata socat ca-certificates openssl jq
+            command -v dnf >/dev/null 2>&1 || { echo "dnf is required for ${release}." >&2; return 1; }
+            dnf makecache -y && dnf install -y -q cronie curl tar tzdata socat ca-certificates openssl jq iproute coreutils
             ;;
         centos)
             if [[ "${VERSION_ID}" =~ ^7 ]]; then
-                yum -y update && yum install -y cronie curl tar tzdata socat ca-certificates openssl jq
+                command -v yum >/dev/null 2>&1 || { echo "yum is required for CentOS 7." >&2; return 1; }
+                yum makecache -y && yum install -y cronie curl tar tzdata socat ca-certificates openssl jq iproute coreutils
             else
-                dnf -y update && dnf install -y -q cronie curl tar tzdata socat ca-certificates openssl jq
+                command -v dnf >/dev/null 2>&1 || { echo "dnf is required for ${release}." >&2; return 1; }
+                dnf makecache -y && dnf install -y -q cronie curl tar tzdata socat ca-certificates openssl jq iproute coreutils
             fi
             ;;
-        arch | manjaro | parch)
-            pacman -Syu && pacman -Syu --noconfirm cronie curl tar tzdata socat ca-certificates openssl jq
+        arch | manjaro | parch | parabola | parabola)
+            command -v pacman >/dev/null 2>&1 || { echo "pacman is required for ${release}." >&2; return 1; }
+            pacman -Syu --noconfirm --needed cronie curl tar tzdata socat ca-certificates openssl jq iproute2 coreutils
             ;;
         opensuse-tumbleweed | opensuse-leap)
-            zypper refresh && zypper -q install -y cron curl tar timezone socat ca-certificates openssl jq
+            command -v zypper >/dev/null 2>&1 || { echo "zypper is required for ${release}." >&2; return 1; }
+            zypper refresh && zypper -q install -y cron curl tar timezone socat ca-certificates openssl jq iproute2 coreutils
             ;;
         alpine)
-            # install.sh 本身是 bash 脚本，Alpine 默认只有 ash，必须先装 bash。
-            apk update && apk add bash dcron curl tar tzdata socat ca-certificates openssl jq coreutils
+            command -v apk >/dev/null 2>&1 || { echo "apk is required for Alpine." >&2; return 1; }
+            # The installer itself is Bash; Alpine normally ships only ash.
+            apk update && apk add bash dcron curl tar tzdata socat ca-certificates openssl jq coreutils iproute2
             ;;
         *)
-            apt-get update && apt-get install -y -q cron curl tar tzdata socat ca-certificates openssl jq
+            echo "Unsupported distribution: ${release}. See the documented supported OS list." >&2
+            return 1
             ;;
     esac
 }
@@ -378,8 +476,7 @@ setup_ssl_certificate() {
     if [ $? -ne 0 ]; then
         echo -e "${yellow}Failed to issue certificate for ${domain}${plain}"
         echo -e "${yellow}Please ensure port 80 is open and try again later with: huzf${plain}"
-        rm -rf ~/.acme.sh/${domain} 2> /dev/null
-        rm -rf "$certPath" 2> /dev/null
+        echo -e "${yellow}Keeping any previously installed certificate files at ${certPath}.${plain}"
         return 1
     fi
 
@@ -387,7 +484,7 @@ setup_ssl_certificate() {
     ~/.acme.sh/acme.sh --installcert -d ${domain} \
         --key-file /root/cert/${domain}/privkey.pem \
         --fullchain-file /root/cert/${domain}/fullchain.pem \
-        --reloadcmd "systemctl restart huzf" > /dev/null 2>&1
+        --reloadcmd "systemctl restart huzf 2>/dev/null || rc-service huzf restart 2>/dev/null || true" > /dev/null 2>&1
 
     if [ $? -ne 0 ]; then
         echo -e "${yellow}Failed to install certificate${plain}"
@@ -459,41 +556,31 @@ setup_ip_certificate() {
     local reloadCmd="systemctl restart huzf 2>/dev/null || rc-service huzf restart 2>/dev/null || true"
 
     # Choose port for HTTP-01 listener (default 80, prompt override)
-    local WebPort=""
-    read -rp "Port to use for ACME HTTP-01 listener (default 80): " WebPort
+    local WebPort="" normalized_port alt_port
+    read -rp "Port to use for ACME HTTP-01 listener (default 80): " WebPort || return 1
     WebPort="${WebPort:-80}"
-    if ! [[ "${WebPort}" =~ ^[0-9]+$ ]] || ((WebPort < 1 || WebPort > 65535)); then
-        echo -e "${red}Invalid port provided. Falling back to 80.${plain}"
-        WebPort=80
-    fi
+    normalized_port=$(normalize_panel_port "$WebPort") || {
+        echo -e "${red}Invalid port. Enter a decimal value from 1 to 65535.${plain}" >&2
+        return 1
+    }
+    WebPort=$normalized_port
+
+    # Ensure the standalone listener port is available and normalized.
+    while is_port_in_use "$WebPort"; do
+        echo -e "${yellow}Port ${WebPort} is in use.${plain}"
+        read -rp "Enter another port for acme.sh standalone listener (leave empty to abort): " alt_port || return 1
+        alt_port="${alt_port//[[:space:]]/}"
+        [[ -n "$alt_port" ]] || { echo -e "${red}Port ${WebPort} is busy; cannot proceed.${plain}" >&2; return 1; }
+        normalized_port=$(normalize_panel_port "$alt_port") || {
+            echo -e "${red}Invalid port. Enter a decimal value from 1 to 65535.${plain}" >&2
+            return 1
+        }
+        WebPort=$normalized_port
+    done
     echo -e "${green}Using port ${WebPort} for standalone validation.${plain}"
-    if [[ "${WebPort}" -ne 80 ]]; then
+    if [[ "$WebPort" -ne 80 ]]; then
         echo -e "${yellow}Reminder: Let's Encrypt still connects on port 80; forward external port 80 to ${WebPort}.${plain}"
     fi
-
-    # Ensure chosen port is available
-    while true; do
-        if is_port_in_use "${WebPort}"; then
-            echo -e "${yellow}Port ${WebPort} is in use.${plain}"
-
-            local alt_port=""
-            read -rp "Enter another port for acme.sh standalone listener (leave empty to abort): " alt_port
-            alt_port="${alt_port// /}"
-            if [[ -z "${alt_port}" ]]; then
-                echo -e "${red}Port ${WebPort} is busy; cannot proceed.${plain}"
-                return 1
-            fi
-            if ! [[ "${alt_port}" =~ ^[0-9]+$ ]] || ((alt_port < 1 || alt_port > 65535)); then
-                echo -e "${red}Invalid port provided.${plain}"
-                return 1
-            fi
-            WebPort="${alt_port}"
-            continue
-        else
-            echo -e "${green}Port ${WebPort} is free and ready for standalone validation.${plain}"
-            break
-        fi
-    done
 
     # Issue certificate with shortlived profile
     echo -e "${green}Issuing IP certificate for ${ipv4}...${plain}"
@@ -511,10 +598,8 @@ setup_ip_certificate() {
     if [ $? -ne 0 ]; then
         echo -e "${red}Failed to issue IP certificate${plain}"
         echo -e "${yellow}Please ensure port ${WebPort} is reachable (or forwarded from external port 80)${plain}"
-        # Cleanup acme.sh data for both IPv4 and IPv6 if specified
-        rm -rf ~/.acme.sh/${ipv4} 2> /dev/null
-        [[ -n "$ipv6" ]] && rm -rf ~/.acme.sh/${ipv6} 2> /dev/null
-        rm -rf ${certDir} 2> /dev/null
+        # Preserve both installed files and acme.sh renewal state on failure.
+        echo -e "${yellow}Keeping existing certificate files and acme.sh state; inspect them before retrying.${plain}"
         return 1
     fi
 
@@ -531,10 +616,8 @@ setup_ip_certificate() {
     # Verify certificate files exist (don't rely on exit code - reloadcmd failure causes non-zero)
     if [[ ! -f "${certDir}/fullchain.pem" || ! -f "${certDir}/privkey.pem" ]]; then
         echo -e "${red}Certificate files not found after installation${plain}"
-        # Cleanup acme.sh data for both IPv4 and IPv6 if specified
-        rm -rf ~/.acme.sh/${ipv4} 2> /dev/null
-        [[ -n "$ipv6" ]] && rm -rf ~/.acme.sh/${ipv6} 2> /dev/null
-        rm -rf ${certDir} 2> /dev/null
+        # Preserve both installed files and acme.sh renewal state on failure.
+        echo -e "${yellow}Keeping existing certificate files and acme.sh state; inspect them before retrying.${plain}"
         return 1
     fi
 
@@ -618,21 +701,26 @@ ssl_cert_issue() {
 
     # create a directory for the certificate
     certPath="/root/cert/${domain}"
-    if [ ! -d "$certPath" ]; then
-        mkdir -p "$certPath"
-    else
-        rm -rf "$certPath"
-        mkdir -p "$certPath"
-    fi
+    # Preserve existing cert/key files while issuing or reusing a certificate.
+    mkdir -p "$certPath"
 
     # get the port number for the standalone server
-    local WebPort=80
-    read -rp "Please choose which port to use (default is 80): " WebPort
-    if [[ ${WebPort} -gt 65535 || ${WebPort} -lt 1 ]]; then
-        echo -e "${yellow}Your input ${WebPort} is invalid, will use default port 80.${plain}"
-        WebPort=80
+    local WebPort=80 normalized_port
+    if ! read -rp "Please choose which port to use (default is 80): " WebPort; then
+        echo -e "${red}Could not read the ACME listener port.${plain}" >&2
+        return 1
     fi
-    echo -e "${green}Will use port: ${WebPort} to issue certificates. Please make sure this port is open.${plain}"
+    WebPort="${WebPort:-80}"
+    normalized_port=$(normalize_panel_port "$WebPort") || {
+        echo -e "${yellow}Invalid port; falling back to 80.${plain}"
+        normalized_port=80
+    }
+    WebPort=$normalized_port
+    if is_port_in_use "$WebPort"; then
+        echo -e "${red}Port ${WebPort} is in use; cannot issue a standalone certificate.${plain}" >&2
+        return 1
+    fi
+    echo -e "${green}Will use port: ${WebPort} to issue certificates. Please make sure external port 80 reaches it.${plain}"
 
     # Stop panel temporarily
     echo -e "${yellow}Stopping panel temporarily...${plain}"
@@ -644,7 +732,7 @@ ssl_cert_issue() {
         ~/.acme.sh/acme.sh --issue -d ${domain} --listen-v6 --standalone --httpport ${WebPort} --force
         if [ $? -ne 0 ]; then
             echo -e "${red}Issuing certificate failed, please check logs.${plain}"
-            rm -rf ~/.acme.sh/${domain}
+            echo -e "${yellow}Keeping existing acme.sh state for ${domain}.${plain}"
             systemctl start huzf 2> /dev/null || rc-service huzf start 2> /dev/null
             return 1
         else
@@ -698,7 +786,7 @@ ssl_cert_issue() {
     else
         echo -e "${red}Installing certificate failed, exiting.${plain}"
         if [[ ${cert_exists} -eq 0 ]]; then
-            rm -rf ~/.acme.sh/${domain}
+            echo -e "${yellow}Keeping existing acme.sh state for ${domain}.${plain}"
         fi
         systemctl start huzf 2> /dev/null || rc-service huzf start 2> /dev/null
         return 1
@@ -962,18 +1050,31 @@ config_after_install() {
             local config_username=$(gen_random_string 10)
             local config_password=$(gen_random_string 10)
 
-            read -rp "Would you like to customize the Panel Port settings? (If not, a random port will be applied) [y/n]: " config_confirm
+            if ! read -rp "Would you like to customize the Panel Port settings? (If not, a random port will be applied) [y/n]: " config_confirm; then
+                echo -e "${red}Could not read the panel port selection.${plain}" >&2
+                return 1
+            fi
             if [[ "${config_confirm}" == "y" || "${config_confirm}" == "Y" ]]; then
-                read -rp "Please set up the panel port: " config_port
+                while true; do
+                    if ! read -rp "Please set up the panel port: " config_port; then
+                        echo -e "${red}Could not read the panel port.${plain}" >&2
+                        return 1
+                    fi
+                    if config_port=$(normalize_panel_port "$config_port"); then
+                        if [[ "$config_port" != "2096" ]] && ! is_port_in_use "$config_port"; then
+                            break
+                        fi
+                        echo -e "${yellow}Port ${config_port} is reserved or already in use; choose another.${plain}"
+                    else
+                        echo -e "${yellow}Invalid port. Enter a decimal value from 1 to 65535.${plain}"
+                    fi
+                done
                 echo -e "${yellow}Your Panel Port is: ${config_port}${plain}"
             else
-                local config_port
-                # Alpine 的 busybox 早期版本没有 shuf，用 openssl 兜底。
-                if command -v shuf >/dev/null 2>&1; then
-                    config_port=$(shuf -i 1024-62000 -n 1)
-                else
-                    config_port=$(( ( $(od -An -N2 -tu2 /dev/urandom | tr -d ' ') % 60977 ) + 1024 ))
-                fi
+                config_port=$(select_random_panel_port) || {
+                    echo -e "${red}Could not find an available panel port after 100 attempts.${plain}" >&2
+                    return 1
+                }
                 echo -e "${yellow}Generated random port: ${config_port}${plain}"
             fi
 
@@ -1064,6 +1165,7 @@ install_huzf() {
     local manifest_url="https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/version.json"
     local asset_url
     local version_manifest
+    local archive checksum_rc
     if [[ "$xui_folder" == "/usr/local/huzf" && -x /usr/local/x-ui/x-ui && ! -x /usr/local/huzf/huzf ]]; then
         echo -e "${yellow}Keeping existing /usr/local/x-ui install path so its settings remain in place.${plain}"
         xui_folder="/usr/local/x-ui"
@@ -1110,16 +1212,65 @@ install_huzf() {
         exit 1
     fi
     echo -e "Downloading huzf v${tag_version_numeric} panel package (~60MB)..."
-    if ! fetch_file "$asset_url" "huzf-linux-$(arch).tar.gz"; then
+    local archive="huzf-linux-$(arch).tar.gz"
+    if ! fetch_file "$asset_url" "$archive"; then
         echo -e "${red}Panel package download failed.${plain}"
         echo -e "${yellow}If GitHub is slow or blocked, retry with a mirror:${plain}"
         echo -e "${yellow}  HUZF_GITHUB_MIRROR=https://ghfast.top/ bash install.sh${plain}"
         exit 1
     fi
-    if ! fetch_file "https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/huzf.sh" /usr/bin/huzf-temp; then
-        echo -e "${red}Failed to download huzf.sh${plain}"
+    if [[ ! -s "$archive" ]] || ! tar -tzf "$archive" > "$archive.contents"; then
+        rm -f "$archive" "$archive.contents"
+        echo -e "${red}Downloaded panel package is empty or not a valid gzip tar archive.${plain}" >&2
         exit 1
     fi
+    if ! awk '
+        /^huzf\// && $0 !~ /(^|\/)\.\.($|\/)/ && $0 !~ /\\/ { next }
+        { invalid=1; print "Unsafe or unexpected archive entry: " $0 > "/dev/stderr" }
+        END { exit invalid }
+    ' "$archive.contents"; then
+        rm -f "$archive" "$archive.contents"
+        echo -e "${red}Panel package contains paths outside its expected huzf/ directory.${plain}" >&2
+        exit 1
+    fi
+    if ! grep -Fxq 'huzf/huzf' "$archive.contents"; then
+        rm -f "$archive" "$archive.contents"
+        echo -e "${red}Panel package does not contain the huzf application binary.${plain}" >&2
+        exit 1
+    fi
+    if ! tar -tvzf "$archive" > "$archive.verbose" || awk '$1 ~ /^[lhpcbs]/ {bad=1; print "Refusing archive link or special file: " $0 > "/dev/stderr"} END {exit bad}' "$archive.verbose"; then
+        rm -f "$archive" "$archive.contents" "$archive.verbose"
+        echo -e "${red}Panel package contains a link or special file; refusing extraction.${plain}" >&2
+        exit 1
+    fi
+    rm -f "$archive.contents" "$archive.verbose"
+    if verify_asset_checksum "$asset_url" "$archive"; then
+        :
+    else
+        checksum_rc=$?
+        if [[ "$checksum_rc" -ne 2 ]]; then
+            rm -f "$archive"
+            exit 1
+        fi
+    fi
+    package_dir=$(mktemp -d) || { rm -f "$archive"; echo -e "${red}Could not create a staging directory.${plain}" >&2; exit 1; }
+    if ! tar -zxf "$archive" -C "$package_dir" || [[ ! -f "$package_dir/huzf/huzf" || -L "$package_dir/huzf/huzf" ]]; then
+        rm -rf "$package_dir"
+        rm -f "$archive"
+        echo -e "${red}Panel package extraction or staged binary validation failed.${plain}" >&2
+        exit 1
+    fi
+    rm -f "$archive"
+    cli_temp="/usr/bin/huzf-temp.$$"
+    if [[ ! -s "$package_dir/huzf/huzf.sh" ]]; then
+        echo -e "${red}Panel package does not contain its matching huzf.sh management script.${plain}" >&2
+        exit 1
+    fi
+    cp -f "$package_dir/huzf/huzf.sh" "$cli_temp" || {
+        echo -e "${red}Could not stage the version-matched huzf.sh.${plain}" >&2
+        exit 1
+    }
+    bash -n "$cli_temp" || { echo -e "${red}Packaged huzf.sh failed syntax validation.${plain}" >&2; exit 1; }
 
     # Stop only a recognized legacy panel service. Do not touch an unrelated
     # service merely because it happens to be named x-ui.
@@ -1148,19 +1299,16 @@ install_huzf() {
     fi
     systemctl daemon-reload 2>/dev/null || true
     mkdir -p "$xui_folder"
-    echo -e "${green}Legacy service handling complete; extracting panel package...${plain}"
+    echo -e "${green}Legacy service handling complete; installing the validated package...${plain}"
     if [[ -e ${xui_folder}/ ]]; then
         rm -f "${xui_folder}/x-ui" "${xui_folder}/x-ui.sh" \
             "${xui_folder}/x-ui.service" "${xui_folder}/x-ui.service.debian" \
             "${xui_folder}/x-ui.service.arch" "${xui_folder}/x-ui.service.rhel"
     fi
 
-    # Extract panel package and keep old database/config files in place.
-    echo -e "${green}Extracting panel package (this may take a moment)...${plain}"
-    package_dir=$(mktemp -d)
-    tar -zxf "huzf-linux-$(arch).tar.gz" -C "$package_dir" || { rm -rf "$package_dir"; echo -e "${red}Panel package extraction failed.${plain}" >&2; exit 1; }
-    rm -f huzf-linux-$(arch).tar.gz
-    if [[ -f "$package_dir/huzf/huzf" ]]; then
+    # The archive was checksum-verified and extracted into package_dir before
+    # stopping services, so invalid packages cannot take the old panel offline.
+    if [[ -f "$package_dir/huzf/huzf" && ! -L "$package_dir/huzf/huzf" ]]; then
         cp -f "$package_dir/huzf/huzf" "$xui_folder/huzf"
         cp -f "$package_dir/huzf/huzf.sh" "$xui_folder/huzf.sh"
         cp -f "$package_dir/huzf/huzf.service."* "$package_dir/huzf/huzf.rc" "$xui_folder/" 2>/dev/null || true
@@ -1195,7 +1343,8 @@ install_huzf() {
     }
 
     # Update huzf cli and se set permission
-    mv -f /usr/bin/huzf-temp /usr/bin/huzf
+    mv -f "$cli_temp" /usr/bin/huzf
+    cli_temp=''
     chmod +x /usr/bin/huzf
     rm -f /usr/bin/x-ui
     mkdir -p "${HUZF_LOG_FOLDER:-${XUI_LOG_FOLDER:-/var/log/huzf}}"
@@ -1246,7 +1395,7 @@ install_huzf() {
                         fi
                     fi
                     ;;
-                arch | manjaro | parch)
+                arch | manjaro | parch | parabola | parabola)
                     if [ -f "huzf.service.arch" ]; then
                         echo -e "${green}Found huzf.service.arch in extracted files, installing...${plain}"
                         cp -f huzf.service.arch ${xui_service}/huzf.service > /dev/null 2>&1
@@ -1275,7 +1424,7 @@ install_huzf() {
                 ubuntu | debian | armbian)
                     service_url="https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/huzf.service.debian"
                     ;;
-                arch | manjaro | parch)
+                arch | manjaro | parch | parabola | parabola)
                     service_url="https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/huzf.service.arch"
                     ;;
                 *)

@@ -55,7 +55,7 @@ The panel translates inbound, client, routing and outbound settings into an Xray
 
 ## Deployment
 
-### 1. Linux one-liner (systemd)
+### 1. Linux one-liner (systemd / Alpine OpenRC)
 
 ```bash
 bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.sh)
@@ -68,7 +68,7 @@ bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.s
 ```
 
 Install dir `/usr/local/huzf`, database `/etc/huzf/huzf.db`, logs `/var/log/huzf/`. On upgrade, the first start snapshots `/etc/x-ui/huzf.db` (or the older `x-ui.db`) into the new folder and retains the source.
-Supports Debian/Ubuntu, CentOS/Alma/Rocky/Fedora, Arch, Alpine and OpenWRT.
+Supports Debian/Ubuntu, RHEL-family distributions (CentOS, AlmaLinux, Rocky Linux, Fedora), Arch-family distributions (Arch, Manjaro, Parabola), openSUSE with systemd, and Alpine with OpenRC. OpenWRT is not currently supported by the native installer.
 
 ### 2. Docker one-liner
 
@@ -83,7 +83,7 @@ HUZF_DIR=/opt/huzf HUZF_TAG=latest TZ=Asia/Shanghai \
   bash <(curl -fsSL https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/deploy/docker/install.sh)
 ```
 
-The script installs Docker and the Compose plugin, writes the compose file, pulls the image, starts the container and runs a health check.
+The script installs Docker and the Compose plugin, writes the compose file and pulls the image. Before starting the panel, it generates random credentials and a random base path for a new database or one still using default credentials, then prints them once. Existing secured credentials are preserved; health checks use the configured port, path and HTTP/TLS mode.
 
 Manual:
 
@@ -104,13 +104,13 @@ docker run -d \
   --restart unless-stopped \
   -e TZ=Asia/Shanghai \
   -e XRAY_VMESS_AEAD_FORCED=false \
-  -e HUZF_ENABLE_FAIL2BAN=true \
+  -e HUZF_ENABLE_FAIL2BAN=false \
   -v "$PWD/db/:/etc/huzf/" \
   -v "$PWD/cert/:/root/cert/" \
   ghcr.io/mr-huzhifei/vpn:latest
 ```
 
-> The binary-folder default resolves to `/app/bin` inside the image, and `XRAY_LOCATION_ASSET=/app/bin`; the Xray config and geo data live there. Before upgrading an old Docker anonymous volume, copy the old container database to a host directory; see the [deployment guide](docs/wiki/安装部署.md).
+> This manual `docker run` example keeps Fail2ban disabled. Enabling it to change host firewall rules requires `NET_ADMIN`, which increases container privileges; grant it only when needed. The binary-folder default resolves to `/app/bin` inside the image, and `XRAY_LOCATION_ASSET=/app/bin`; Geo data lives there. Back up and migrate an old Docker anonymous-volume database before upgrading; see the [deployment guide](docs/wiki/安装部署.md).
 
 ### 3. Baota panel + reverse proxy
 
@@ -134,7 +134,7 @@ Only ports 2053 and 2096 are proxied. **Never proxy node ports.**
 | Variable | Default | Description |
 | :--- | :--- | :--- |
 | `TZ` | `Asia/Shanghai` | Container timezone |
-| `HUZF_ENABLE_FAIL2BAN` | `true` in Docker | Start Fail2ban; legacy `XUI_ENABLE_FAIL2BAN` remains supported |
+| `HUZF_ENABLE_FAIL2BAN` | Image entrypoint `true`; project Compose and one-click scripts set `false` | Starts Fail2ban; host firewall operations require `NET_ADMIN`; legacy `XUI_ENABLE_FAIL2BAN` remains supported |
 | `HUZF_DB_FOLDER` | `/etc/huzf` | Database directory, file `huzf.db`; legacy `XUI_DB_FOLDER` is supported |
 | `HUZF_LOG_FOLDER` | `/var/log/huzf` | Log directory; legacy `XUI_LOG_FOLDER` is supported |
 | `HUZF_BIN_FOLDER` | `bin/` beside executable; `/app/bin` in Docker | Xray config and geo data; legacy `XUI_BIN_FOLDER` is supported |

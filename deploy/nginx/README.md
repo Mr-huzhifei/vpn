@@ -23,7 +23,7 @@ DOMAIN=panel.example.com SUB_DOMAIN=sub.example.com EMAIL=you@example.com \
   bash <(curl -fsSL https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/deploy/nginx/install.sh)
 ```
 
-脚本会：安装 Docker / Nginx / certbot → 启动 huzf 容器 → 写入站点配置 → 申请证书并强制 HTTPS。
+脚本需要 root、Docker Compose 插件和受支持的包管理器；会尝试安装 Docker / Nginx / certbot，写入站点配置并尝试申请证书。证书申请失败时脚本仍继续，HTTPS 不一定可用；先检查 DNS、80 端口与安全组，再手动重试 certbot。新数据库或仍使用默认凭据的数据库会在启动容器前改为随机凭据和根路径，凭据会在安装输出中显示一次。
 
 ## 手动配置
 

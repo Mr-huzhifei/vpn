@@ -721,6 +721,13 @@ case "$web_base_path" in
     /*) ;;
     *) fail "Invalid panel base path reported by the database: $web_base_path" ;;
 esac
+# The outer runner is a separate process from run-container.sh, so derive its
+# health path here instead of relying on that child's shell variable.
+case "$web_base_path" in
+    ''|/) health_path=/ ;;
+    /*) health_path=$web_base_path ;;
+    *) health_path="/$web_base_path" ;;
+esac
 [ "$port" -ge 1 ] && [ "$port" -le 65535 ] || fail "Panel port is outside 1-65535: $port"
 if ss -H -ltn "sport = :$port" 2>/dev/null | grep -q .; then
     fail "Panel port $port is already occupied on the host. Free it or change the existing database port before deploying."

@@ -85,7 +85,7 @@ docker run -d \
   --restart unless-stopped \
   -e TZ=Asia/Shanghai \
   -e XRAY_VMESS_AEAD_FORCED=false \
-  -e HUZF_ENABLE_FAIL2BAN=true \
+  -e HUZF_ENABLE_FAIL2BAN=false \
   -v "$PWD/db/:/etc/huzf/" \
   -v "$PWD/cert/:/root/cert/" \
   ghcr.io/mr-huzhifei/vpn:latest

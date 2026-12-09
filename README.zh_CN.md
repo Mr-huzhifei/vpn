@@ -56,11 +56,13 @@ huzf 是面向 Xray-core 的 Web 管理面板。后端使用 Go（Gin + GORM + S
 
 ## 📦 部署方式
 
-### 一、Linux 一键安装（systemd，裸机推荐）
+### 一、Linux 一键安装（systemd / Alpine OpenRC，裸机推荐）
 
 ```bash
 bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.sh)
 ```
+
+> Alpine 默认没有 Bash。先执行 `apk add --no-cache bash curl`，然后用 `curl -fsSL https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.sh | bash` 运行安装器。
 
 指定版本：
 
@@ -70,7 +72,7 @@ bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.s
 
 脚本会安装 Xray 内核、注册服务并引导配置 SSL。安装目录 `/usr/local/huzf`，数据库 `/etc/huzf/huzf.db`，日志 `/var/log/huzf/`。从旧安装升级时，首次启动会优先把 `/etc/x-ui/huzf.db`（或旧 `x-ui.db`）一致性复制到新目录，原库保留。
 
-支持 Debian / Ubuntu、CentOS / Alma / Rocky / Fedora、Arch、Alpine、OpenWRT 等常见发行版。
+支持 Debian / Ubuntu、RHEL 系（CentOS / AlmaLinux / Rocky Linux / Fedora）、Arch 系（Arch / Manjaro / Parabola）、openSUSE 与 Alpine。安装脚本依赖对应发行版的包管理器及 systemd（Alpine 使用 OpenRC）；OpenWRT 不在当前原生安装支持范围内。
 
 ### 二、Docker 一键部署
 
@@ -85,7 +87,7 @@ HUZF_DIR=/opt/huzf HUZF_TAG=latest TZ=Asia/Shanghai \
   bash <(curl -fsSL https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/deploy/docker/install.sh)
 ```
 
-脚本自动安装 Docker 与 Compose 插件、生成 compose、拉取镜像、启动容器并做健康检查。
+脚本自动安装 Docker 与 Compose 插件、生成 compose 并拉取镜像。启动面板前，会为新数据库或仍使用默认凭据的数据库生成随机账号、密码和根路径，并在终端打印一次；已设置安全凭据的数据库保持不变。健康检查按实际端口、路径和 HTTP/TLS 状态执行。
 
 手动方式：
 
@@ -106,13 +108,13 @@ docker run -d \
   --restart unless-stopped \
   -e TZ=Asia/Shanghai \
   -e XRAY_VMESS_AEAD_FORCED=false \
-  -e HUZF_ENABLE_FAIL2BAN=true \
+  -e HUZF_ENABLE_FAIL2BAN=false \
   -v "$PWD/db/:/etc/huzf/" \
   -v "$PWD/cert/:/root/cert/" \
   ghcr.io/mr-huzhifei/vpn:latest
 ```
 
-> 容器内 Xray 配置目录默认为可执行文件同级的 `bin/`（即 `/app/bin`），`XRAY_LOCATION_ASSET=/app/bin`；Xray 配置与 Geo 数据都在该目录。旧 Docker 匿名卷升级前必须先把旧容器数据库复制到宿主机目录，步骤见[部署文档](docs/wiki/安装部署.md)。
+> 此 `docker run` 示例默认关闭容器内 Fail2ban；若启用且需要修改宿主机防火墙规则，容器需要 `NET_ADMIN`，不要在不了解影响时直接授予该能力。容器内 Xray 配置目录默认为可执行文件同级的 `bin/`（即 `/app/bin`），`XRAY_LOCATION_ASSET=/app/bin`；Geo 数据位于该目录。旧 Docker 匿名卷升级前，先备份并迁移旧容器数据库，步骤见[部署文档](docs/wiki/安装部署.md)。
 
 ### 三、宝塔面板 + 反代部署
 
@@ -136,7 +138,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/deploy/
 | 变量名 | 默认值 | 说明 |
 | :--- | :--- | :--- |
 | `TZ` | `Asia/Shanghai`（compose 中设置） | 容器时区 |
-| `HUZF_ENABLE_FAIL2BAN` | Docker 默认 `true` | 容器内启动 Fail2ban；兼容旧变量 `XUI_ENABLE_FAIL2BAN` |
+| `HUZF_ENABLE_FAIL2BAN` | Docker 镜像入口默认为 `true`；一键脚本默认关闭 | 容器内启动 Fail2ban；若启用且需操作宿主机防火墙，容器需 `NET_ADMIN`；兼容旧变量 `XUI_ENABLE_FAIL2BAN` |
 | `HUZF_DB_FOLDER` | `/etc/huzf` | 数据库目录，文件名为 `huzf.db`；旧变量 `XUI_DB_FOLDER` 仍兼容 |
 | `HUZF_LOG_FOLDER` | `/var/log/huzf` | 日志目录；旧变量 `XUI_LOG_FOLDER` 仍兼容 |
 | `HUZF_BIN_FOLDER` | 可执行文件同级 `bin/`；Docker 为 `/app/bin` | Xray 配置与 Geo 数据目录；旧变量 `XUI_BIN_FOLDER` 仍兼容 |
