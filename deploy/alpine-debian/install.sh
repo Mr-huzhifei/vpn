@@ -27,7 +27,7 @@ for proc_cmdline in /proc/[0-9]*/cmdline; do
     process_id=${proc_cmdline#/proc/}
     process_id=${process_id%/cmdline}
     [ "$process_id" = "$$" ] && continue
-    runner_arg=$(tr '\000' '\n' < "$proc_cmdline" 2>/dev/null | sed -n '2p' || true)
+    runner_arg=$( { tr '\000' '\n' < "$proc_cmdline" | sed -n '2p'; } 2>/dev/null) || true
     case "$runner_arg" in
         /root/huzf-native-install.*)
             fail "Legacy native installer PID $process_id is still running; inspect /var/log/huzf-native-install.log and let it finish before switching to Docker."
@@ -39,26 +39,21 @@ if [ -d /run/lock/huzf-native-installer.lock ]; then
     rmdir /run/lock/huzf-native-installer.lock 2>/dev/null || fail 'A native installer lock remains; inspect /var/log/huzf-native-install.log and verify its process is gone.'
 fi
 
-# Atomically reserve deployment before changing timezone, packages, or files.
+# Reserve a short-lived outer lock while creating the background runner, then
+# hand ownership to that runner after it starts.
 mkdir -p /run/lock
-LOCK_DIR='/run/lock/huzf-docker-install.lock'
-if [ -d "$LOCK_DIR" ]; then
+LOCK_DIR='/run/lock/huzf-install.lock'
+LOCK_TOKEN="docker-$$"
+if ! mkdir "$LOCK_DIR" 2>/dev/null; then
     lock_pid=$(cat "$LOCK_DIR/pid" 2>/dev/null || true)
     case "$lock_pid" in
-        ''|*[!0-9]*)
-            fail 'Docker deployment lock has no valid PID; inspect its owner file before removing it.'
-            ;;
+        ''|*[!0-9]*) fail 'Installer lock has no valid PID; inspect /run/lock/huzf-install.lock before removing it.' ;;
     esac
-    [ "$lock_pid" -gt 1 ] 2>/dev/null || fail 'Docker deployment lock contains an invalid PID.'
     if kill -0 "$lock_pid" 2>/dev/null; then
-        fail "Docker deployment process $lock_pid is already running."
+        fail "Another huzf installer (PID $lock_pid) is already running. Wait for it to finish."
     fi
-    rm -f "$LOCK_DIR/owner" "$LOCK_DIR/pid"
-    rmdir "$LOCK_DIR" 2>/dev/null || fail 'Docker deployment lock is held by another process.'
+    fail 'Installer lock owner is stale; inspect it and remove it before retrying.'
 fi
-mkdir "$LOCK_DIR" 2>/dev/null || fail 'Another Docker deployment is already running.'
-LOCK_TOKEN="$$"
-printf '%s\n' "$$" > "$LOCK_DIR/pid"
 LOCK_HANDOFF=0
 temp_dir=''
 runner_file=''
@@ -66,8 +61,10 @@ cleanup_outer() {
     [ -z "$temp_dir" ] || rm -rf "$temp_dir"
     if [ "$LOCK_HANDOFF" != 1 ]; then
         [ -z "$runner_file" ] || rm -f "$runner_file"
-        rm -f "$LOCK_DIR/owner" "$LOCK_DIR/pid"
-        rmdir "$LOCK_DIR" 2>/dev/null || true
+        if [ "$(cat "$LOCK_DIR/owner" 2>/dev/null || true)" = "$LOCK_TOKEN" ]; then
+            rm -f "$LOCK_DIR/owner" "$LOCK_DIR/pid"
+            rmdir "$LOCK_DIR" 2>/dev/null || true
+        fi
     fi
 }
 trap cleanup_outer EXIT
@@ -75,7 +72,7 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 printf '%s\n' "$LOCK_TOKEN" > "$LOCK_DIR/owner"
-printf '%s\n' "$LOCK_TOKEN" > "$LOCK_DIR/pid"
+printf '%s\n' "$$" > "$LOCK_DIR/pid"
 
 if [ ! -r /etc/os-release ]; then
     fail '/etc/os-release is missing; cannot detect the operating system.'
@@ -289,14 +286,16 @@ cat > "$RUNNER" <<'RUNNER_EOF'
 #!/bin/sh
 set -eu
 
-LOCK_DIR='/run/lock/huzf-docker-install.lock'
+LOCK_DIR='/run/lock/huzf-install.lock'
+LOCK_TOKEN=${HUZF_INSTALL_LOCK_TOKEN:-${HUZF_DOCKER_LOCK_TOKEN:-}}
 INSTALL_DIR='/opt/huzf'
 DB_DIR='/etc/huzf'
 CERT_ROOT='/root/cert'
 LOG_DIR='/var/log/huzf'
 IMAGE="${HUZF_DOCKER_IMAGE:-ghcr.io/mr-huzhifei/vpn:latest}"
 INSTALL_LOG='/var/log/huzf-docker-install.log'
-[ "$(cat "$LOCK_DIR/owner" 2>/dev/null || true)" = "${HUZF_DOCKER_LOCK_TOKEN:-}" ] || { printf 'Docker deployment lock ownership mismatch.\n' >&2; exit 1; }
+[ -n "$LOCK_TOKEN" ] && [ "$(cat "$LOCK_DIR/owner" 2>/dev/null || true)" = "$LOCK_TOKEN" ] || { printf 'Docker deployment lock ownership mismatch.\n' >&2; exit 1; }
+# Transfer lock liveness to this long-running worker before the launcher exits.
 printf '%s\n' "$$" > "$LOCK_DIR/pid"
 native_huzf_was_active=0
 native_xui_was_active=0
@@ -367,7 +366,7 @@ cleanup() {
         done
     fi
     rollback_native_services
-    if [ "$(cat "$LOCK_DIR/owner" 2>/dev/null || true)" = "${HUZF_DOCKER_LOCK_TOKEN:-}" ]; then
+    if [ "$(cat "$LOCK_DIR/owner" 2>/dev/null || true)" = "$LOCK_TOKEN" ]; then
         rm -f "$LOCK_DIR/owner" "$LOCK_DIR/pid"
         rmdir "$LOCK_DIR" 2>/dev/null || true
     fi
@@ -377,7 +376,6 @@ trap cleanup EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
-printf '%s\n' "$$" > "$LOCK_DIR/pid"
 
 case "${ID:-}" in
     alpine)
@@ -914,10 +912,12 @@ chmod 700 "$RUNNER"
 INSTALL_LOG='/var/log/huzf-docker-install.log'
 (umask 077; : > "$INSTALL_LOG")
 chmod 600 "$INSTALL_LOG"
-nohup env ID="$ID" PRETTY_NAME="${PRETTY_NAME:-}" HUZF_DOCKER_IMAGE="$HUZF_DOCKER_IMAGE" HUZF_CERT_HOST="$HUZF_CERT_HOST" HUZF_ENABLE_TUN="$HUZF_ENABLE_TUN" HUZF_ENABLE_FAIL2BAN="$HUZF_ENABLE_FAIL2BAN" HUZF_DB_FOLDER="${HUZF_DB_FOLDER:-}" XUI_DB_FOLDER="${XUI_DB_FOLDER:-}" HUZF_DOCKER_LOCK_TOKEN="$LOCK_TOKEN" sh "$RUNNER" > "$INSTALL_LOG" 2>&1 </dev/null &
+nohup env ID="$ID" PRETTY_NAME="${PRETTY_NAME:-}" HUZF_DOCKER_IMAGE="$HUZF_DOCKER_IMAGE" HUZF_CERT_HOST="$HUZF_CERT_HOST" HUZF_ENABLE_TUN="$HUZF_ENABLE_TUN" HUZF_ENABLE_FAIL2BAN="$HUZF_ENABLE_FAIL2BAN" HUZF_DB_FOLDER="${HUZF_DB_FOLDER:-}" XUI_DB_FOLDER="${XUI_DB_FOLDER:-}" HUZF_DOCKER_LOCK_TOKEN="$LOCK_TOKEN" HUZF_INSTALL_LOCK_TOKEN="$LOCK_TOKEN" sh "$RUNNER" > "$INSTALL_LOG" 2>&1 </dev/null &
 install_pid=$!
 printf '%s\n' "$install_pid" > "$LOCK_DIR/pid"
 LOCK_HANDOFF=1
+# Keep the lock owned by the parent during this short handoff window so a
+# native installer cannot mistake a not-yet-started child for a stale lock.
 sleep 1
 if ! kill -0 "$install_pid" 2>/dev/null; then
     printf 'Docker deployment failed to start; recent log output:\n' >&2

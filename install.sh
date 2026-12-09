@@ -8,9 +8,16 @@ plain='\033[0m'
 
 package_dir=''
 cli_temp=''
+install_lock_dir='/run/lock/huzf-install.lock'
+install_lock_token="$$"
+install_lock_acquired=false
 cleanup_installer_temps() {
     [[ -z "$package_dir" ]] || rm -rf -- "$package_dir"
     [[ -z "$cli_temp" ]] || rm -f -- "$cli_temp"
+    if [[ "$install_lock_acquired" == true && "$(cat "$install_lock_dir/owner" 2>/dev/null)" == "$install_lock_token" ]]; then
+        rm -f "$install_lock_dir/owner" "$install_lock_dir/pid"
+        rmdir "$install_lock_dir" 2>/dev/null || true
+    fi
 }
 trap cleanup_installer_temps EXIT
 trap 'exit 129' HUP
@@ -120,6 +127,56 @@ verify_asset_checksum() {
 
 # check root
 [[ $EUID -ne 0 ]] && echo -e "${red}Fatal error: ${plain} Please run this script with root privilege \n " && exit 1
+
+# Serialize native installs with the Alpine/Debian Docker installer so apk/apt
+# package database operations cannot overlap. Wait for an active Docker setup.
+mkdir -p /run/lock || exit 1
+lock_wait=0
+lock_pid_wait=0
+while :; do
+    blocking_lock=''
+    for candidate_lock in "$install_lock_dir" /run/lock/huzf-docker-install.lock; do
+        [[ -d "$candidate_lock" ]] || continue
+        other_pid=$(cat "$candidate_lock/pid" 2>/dev/null || true)
+        if [[ -z "$other_pid" ]]; then
+            ((lock_pid_wait += 1))
+            if (( lock_pid_wait <= 10 )); then
+                blocking_lock="$candidate_lock"
+                break
+            fi
+            echo -e "${red}Installer lock ${candidate_lock} has no PID after waiting; inspect it before retrying.${plain}" >&2
+            exit 1
+        fi
+        if [[ "$other_pid" =~ ^[0-9]+$ ]] && kill -0 "$other_pid" 2>/dev/null; then
+            blocking_lock="$candidate_lock"
+            break
+        fi
+        echo -e "${red}Installer lock ${candidate_lock} has no live owner; inspect it and remove it only if stale.${plain}" >&2
+        exit 1
+    done
+    if [[ -n "$blocking_lock" ]]; then
+        echo -e "${yellow}Another huzf installation (lock ${blocking_lock}) is active; waiting before package operations...${plain}"
+        sleep 5
+        ((lock_wait += 5))
+        if (( lock_wait >= 1800 )); then
+            echo -e "${red}Timed out waiting for another huzf installation.${plain}" >&2
+            exit 1
+        fi
+        continue
+    fi
+    if mkdir "$install_lock_dir" 2>/dev/null; then
+        break
+    fi
+    sleep 1
+    ((lock_wait += 1))
+    if (( lock_wait >= 1800 )); then
+        echo -e "${red}Timed out waiting for installer lock ${install_lock_dir}.${plain}" >&2
+        exit 1
+    fi
+done
+install_lock_acquired=true
+printf '%s\n' "$install_lock_token" > "$install_lock_dir/owner"
+printf '%s\n' "$$" > "$install_lock_dir/pid"
 
 # Check OS and set release variable
 if [[ -f /etc/os-release ]]; then
