@@ -128,6 +128,20 @@ verify_asset_checksum() {
 # check root
 [[ $EUID -ne 0 ]] && echo -e "${red}Fatal error: ${plain} Please run this script with root privilege \n " && exit 1
 
+reject_running_docker_panel() {
+    command -v docker >/dev/null 2>&1 || return 0
+    local container running
+    for container in huzf_app huzf; do
+        docker container inspect "$container" >/dev/null 2>&1 || continue
+        running=$(docker inspect -f '{{.State.Running}}' "$container" 2>/dev/null || true)
+        if [[ "$running" == true ]]; then
+            echo -e "${red}Docker panel container '$container' is running. Stop/disable it before installing the native service; do not run both modes together.${plain}" >&2
+            return 1
+        fi
+    done
+    return 0
+}
+
 # Serialize native installs with the Alpine/Debian Docker installer so apk/apt
 # package database operations cannot overlap. Wait for an active Docker setup.
 mkdir -p /run/lock || exit 1
@@ -177,6 +191,8 @@ done
 install_lock_acquired=true
 printf '%s\n' "$install_lock_token" > "$install_lock_dir/owner"
 printf '%s\n' "$$" > "$install_lock_dir/pid"
+
+reject_running_docker_panel || exit 1
 
 # Check OS and set release variable
 if [[ -f /etc/os-release ]]; then
