@@ -1311,7 +1311,12 @@ install_huzf() {
         echo -e "${red}Panel package does not contain the huzf application binary.${plain}" >&2
         exit 1
     fi
-    if ! tar -tvzf "$archive" > "$archive.verbose" || awk '$1 ~ /^[lhpcbs]/ {bad=1; print "Refusing archive link or special file: " $0 > "/dev/stderr"} END {exit bad}' "$archive.verbose"; then
+    if ! tar -tvzf "$archive" > "$archive.verbose"; then
+        rm -f "$archive" "$archive.contents" "$archive.verbose"
+        echo -e "${red}Could not list the downloaded panel package.${plain}" >&2
+        exit 1
+    fi
+    if awk '$1 ~ /^[lhpcbs]/ {found=1; print "Refusing archive link or special file: " $0 > "/dev/stderr"} END {exit !found}' "$archive.verbose"; then
         rm -f "$archive" "$archive.contents" "$archive.verbose"
         echo -e "${red}Panel package contains a link or special file; refusing extraction.${plain}" >&2
         exit 1
