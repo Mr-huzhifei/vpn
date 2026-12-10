@@ -1,0 +1,88 @@
+#!/usr/bin/expect -f
+# Run the upstream installer in a terminal, answer only its fresh-install SSL
+# prompts, and return the installer exit status.
+set timeout 3600
+if {$argc != 6} {
+    puts stderr "usage: run-upstream-install.exp INSTALL_SCRIPT RUN_SCRIPT PANEL_HOST CERT_FILE KEY_FILE PANEL_PORT"
+    exit 64
+}
+lassign $argv install_script run_script panel_host cert_file key_file panel_port
+spawn -noecho script -q -c [list "bash $run_script $install_script"] /dev/null
+
+set answered_port 0
+set answered_port_value 0
+set answered_method 0
+set answered_domain 0
+set answered_cert 0
+set answered_key 0
+expect {
+    -re {Would you like to customize the Panel Port settings.*\[y/n\]:} {
+        if {$answered_port} { puts stderr "Repeated panel-port prompt; refusing stale input."; exit 1 }
+        set answered_port 1
+        if {$panel_port eq ""} {
+            send -- "n\r"
+        } else {
+            send -- "y\r"
+        }
+        exp_continue
+    }
+    -re {Please set up the panel port:} {
+        if {!$answered_port || $panel_port eq "" || $answered_port_value} {
+            puts stderr "Unexpected custom panel-port prompt."
+            exit 1
+        }
+        set answered_port_value 1
+        send -- "$panel_port\r"
+        exp_continue
+    }
+    -re {Choose SSL certificate setup method:} {
+        if {!$answered_port || $answered_method} { puts stderr "Unexpected SSL prompt order."; exit 1 }
+        set answered_method 1
+        send -- "3\r"
+        exp_continue
+    }
+    -re {Please enter domain name certificate issued for:} {
+        if {!$answered_method || $answered_domain} { puts stderr "Unexpected certificate identity prompt."; exit 1 }
+        set answered_domain 1
+        send -- "$panel_host\r"
+        exp_continue
+    }
+    -re {Input certificate path.*:} {
+        if {!$answered_domain || $answered_cert} { puts stderr "Unexpected certificate path prompt."; exit 1 }
+        set answered_cert 1
+        send -- "$cert_file\r"
+        exp_continue
+    }
+    -re {Input private key path.*:} {
+        if {!$answered_cert || $answered_key} { puts stderr "Unexpected private-key prompt."; exit 1 }
+        set answered_key 1
+        send -- "$key_file\r"
+        exp_continue
+    }
+    -re {__HUZF_INSTALL_DONE__([0-9]+)} {
+        set installer_status $expect_out(1,string)
+        if {$installer_status != 0} {
+            puts stderr "Upstream installer exited with status $installer_status."
+            catch wait result
+            exit $installer_status
+        }
+        if {!$answered_port || ($panel_port ne "" && !$answered_port_value) || !$answered_method || !$answered_domain || !$answered_cert || !$answered_key} {
+            puts stderr "Installer exited before all expected prompts were answered."
+            catch wait result
+            exit 1
+        }
+        catch wait result
+        set runner_status [lindex $result 3]
+        if {$runner_status eq ""} { set runner_status 1 }
+        exit $runner_status
+    }
+    timeout { puts stderr "Timed out waiting for the upstream installer."; exit 124 }
+    eof {
+        catch wait result
+        set code [lindex $result 3]
+        if {$code eq ""} { set code 1 }
+        puts stderr "Installer exited before its completion marker (status $code)."
+        exit $code
+    }
+    full_buffer { exp_continue }
+}
