@@ -94,8 +94,8 @@ HUZF_DIR=/opt/huzf HUZF_TAG=latest TZ=Asia/Shanghai \
 ```bash
 git clone https://github.com/Mr-huzhifei/vpn.git
 cd vpn
-docker compose up -d          # 使用 GHCR 镜像
-docker compose up -d --build  # 从本地源码构建
+docker compose pull && docker compose up -d --no-build  # 拉取并运行 GHCR 镜像
+docker compose up -d --build                           # 从本地源码构建
 ```
 
 `docker run` 方式：
