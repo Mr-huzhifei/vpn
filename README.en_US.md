@@ -90,8 +90,8 @@ Manual:
 ```bash
 git clone https://github.com/Mr-huzhifei/vpn.git
 cd vpn
-docker compose up -d          # GHCR image
-docker compose up -d --build  # build from source
+docker compose pull && docker compose up -d --no-build  # pull and run GHCR image
+docker compose up -d --build                           # build from source
 ```
 
 `docker run`:
