@@ -45,23 +45,19 @@ esac
 
 case "$PKG_MANAGER" in
     apk)
-        apk add --no-cache bash busybox expect ca-certificates curl openssl tzdata util-linux-misc
+        apk add --no-cache bash busybox ca-certificates curl openssl tzdata iproute2 coreutils jq
         ;;
     apt)
         export DEBIAN_FRONTEND=noninteractive
         apt-get update
-        apt-get install -y --no-install-recommends bash busybox expect ca-certificates curl openssl tzdata util-linux
+        apt-get install -y --no-install-recommends bash busybox ca-certificates curl openssl tzdata iproute2 coreutils jq
         ;;
 esac
 
-if ! command -v script >/dev/null 2>&1; then
-    die "The util-linux script(1) terminal utility is required to run the interactive installer safely."
-fi
 if ! command -v ash >/dev/null 2>&1; then
     command -v busybox >/dev/null 2>&1 && busybox ash -c ':' >/dev/null 2>&1 || die "BusyBox ash is not available."
 fi
 command -v bash >/dev/null 2>&1 || die "bash installation failed."
-command -v expect >/dev/null 2>&1 || die "Expect installation failed."
 [ -x "$(command -v curl)" ] || die "curl installation failed."
 [ -x "$(command -v openssl)" ] || die "OpenSSL installation failed."
 
@@ -105,19 +101,11 @@ write_managed_block() {
 ashrc_content=$(mktemp)
 cat > "$ashrc_content" <<'EOF'
 # >>> huzf ash prompt >>>
-case $- in
-    *i*)
-        case ${BASH_VERSION:-} in
-            '')
-                # ash understands \e for ESC; \t, \u and \w add time/user/path.
-                PS1='\e[1;36m\t \e[1;32m\u@hzf \e[1;34m\w\e[0m\$ '
-                ;;
-            *)
-                PS1='\[\033[1;36m\]\t \[\033[1;32m\]\u@hzf \[\033[1;34m\]\w\[\033[0m\]\$ '
-                ;;
-        esac
-        ;;
-esac
+if [ -n "${BASH_VERSION:-}" ]; then
+    PS1="\[\e[1;36m\]\t\[\e[0m\] \[\e[1;35m\]\u\[\e[1;34m\]@hzf\[\e[0m\]:\[\e[1;37m\]\w\[\e[0m\]\$ "
+else
+    PS1="\e[1;36m\t\e[0m \e[1;35m\u\e[1;34m@hzf\e[0m:\e[1;37m\w\e[0m\$ "
+fi
 # <<< huzf ash prompt <<<
 EOF
 
@@ -130,17 +118,14 @@ EOF
 profile_content=$(mktemp)
 cat > "$profile_content" <<'EOF'
 # >>> huzf ash prompt >>>
-if [ -r /root/.ashrc ]; then
-    . /root/.ashrc
-    ENV=/root/.ashrc
-    export ENV
-fi
+export ENV="/root/.ashrc"
+[ -r /root/.ashrc ] && . /root/.ashrc
 # <<< huzf ash prompt <<<
 EOF
 write_managed_block /root/.ashrc "$ashrc_content"
 write_managed_block /root/.bashrc "$bashrc_content"
 write_managed_block /root/.profile "$profile_content"
-log "Color prompt configured in /root/.ashrc and loaded from /root/.profile and /root/.bashrc."
+log "Shanghai timezone and the requested @hzf prompt were configured in /root/.ashrc and /root/.profile."
 
 PANEL_HOST=${1:-${HUZF_PANEL_HOST:-}}
 if [ -z "$PANEL_HOST" ]; then
@@ -229,36 +214,32 @@ Starting the upstream installer now. Its prompts will be answered to:
   - apply the certificate to the panel.
 EOF
 
-TEMP_HELPER_DIR=$(mktemp -d /tmp/huzf-bootstrap.XXXXXX)
-trap 'rm -rf "$TEMP_HELPER_DIR"' EXIT HUP INT TERM
-EXPECT_SCRIPT="$TEMP_HELPER_DIR/run-upstream-install.exp"
-RUN_SCRIPT="$TEMP_HELPER_DIR/run-fresh-installer.sh"
-INSTALL_SCRIPT="$TEMP_HELPER_DIR/install.sh"
+TEMP_INSTALL_DIR=$(mktemp -d /tmp/huzf-bootstrap.XXXXXX)
+trap 'rm -rf "$TEMP_INSTALL_DIR"' EXIT HUP INT TERM
+INSTALL_SCRIPT="$TEMP_INSTALL_DIR/install.sh"
 
-# Fetch the prompt driver and upstream installer into a separate temporary directory; neither runs from the repository/work directory.
-curl -fLsS --connect-timeout 15 --max-time 120 --retry 3 \
-    "https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/scripts/run-upstream-install.exp" \
-    -o "$EXPECT_SCRIPT" || die "Could not download the installer prompt helper."
-curl -fLsS --connect-timeout 15 --max-time 120 --retry 3 \
-    "https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/scripts/run-fresh-installer.sh" \
-    -o "$RUN_SCRIPT" || die "Could not download the installer runner."
-curl -fLsS --connect-timeout 15 --max-time 900 --retry 3 "$INSTALL_URL" -o "$INSTALL_SCRIPT" || die "Could not download the upstream installer."
-chmod 700 "$EXPECT_SCRIPT" "$RUN_SCRIPT" "$INSTALL_SCRIPT"
+# Download only the validated native installer. Noninteractive mode is handled
+# by install.sh itself; no Docker, Expect, or external prompt driver is used.
+curl -fLsS --connect-timeout 15 --max-time 900 --retry 3 \
+    "$INSTALL_URL" -o "$INSTALL_SCRIPT" || die "Could not download the upstream installer."
+chmod 700 "$INSTALL_SCRIPT"
 
-log "Starting the upstream installer with the self-signed certificate preselected."
-if ! expect "$EXPECT_SCRIPT" "$INSTALL_SCRIPT" "$RUN_SCRIPT" "$PANEL_HOST" "$CERT_FILE" "$KEY_FILE" "$PANEL_PORT"; then
-    die "The upstream installer did not complete successfully. Review the output above."
-fi
-
-log "Installation finished. Opening the configured root ash login shell."
-rm -rf "$TEMP_HELPER_DIR"
-trap - EXIT HUP INT TERM
-if [ ! -r /dev/tty ] || [ ! -w /dev/tty ]; then
-    log "No controlling terminal is available; the installation is complete. Open a new root login shell to use the prompt."
-    exit 0
-fi
-if command -v ash >/dev/null 2>&1; then
-    exec ash -l </dev/tty
+export HUZF_INSTALL_NONINTERACTIVE=1
+export HUZF_SSL_CERT_FILE="$CERT_FILE"
+export HUZF_SSL_KEY_FILE="$KEY_FILE"
+export HUZF_SSL_HOST="$PANEL_HOST"
+if [ -n "$PANEL_PORT" ]; then
+    export HUZF_PANEL_PORT="$PANEL_PORT"
 else
-    exec busybox ash -l </dev/tty
+    unset HUZF_PANEL_PORT 2>/dev/null || true
 fi
+
+log "Starting the native installer with the self-signed certificate preselected."
+if ! bash "$INSTALL_SCRIPT"; then
+    die "The native installer did not complete successfully. Review the output above."
+fi
+
+log "Installation finished. The panel URL, credentials, certificate and prompt configuration are ready."
+rm -rf "$TEMP_INSTALL_DIR"
+trap - EXIT HUP INT TERM
+exit 0
