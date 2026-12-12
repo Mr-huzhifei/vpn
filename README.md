@@ -56,13 +56,25 @@ huzf 是面向 Xray-core 的 Web 管理面板。后端使用 Go（Gin + GORM + S
 
 ## 📦 部署方式
 
-### 一、Linux 一键安装（systemd / Alpine OpenRC，裸机推荐）
+### 一、Alpine / Debian 13 原生全自动安装（不使用 Docker）
+
+```sh
+curl -fLsS https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/setup-alpine-debian13.sh | sh
+```
+
+脚本自动探测公网 IPv4、生成 IP SAN 自签证书、设置上海时区和 root `@hzf` 提示符，然后完成原生面板安装。指定登录 IP / 面板端口：
+
+```sh
+curl -fLsS https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/setup-alpine-debian13.sh | sh -s -- 203.0.113.10 20000
+```
+
+仅支持全新 Alpine Linux / Debian 13；自签证书需在客户端接受告警或导入证书文件。此流程不会安装 Docker。
+
+### 二、通用 Linux 原生安装
 
 ```bash
 bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.sh)
 ```
-
-> Alpine 默认没有 Bash。先执行 `apk add --no-cache bash curl`，然后用 `curl -fsSL https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.sh | bash` 运行安装器。
 
 指定版本：
 

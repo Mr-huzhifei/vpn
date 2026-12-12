@@ -1063,10 +1063,20 @@ config_after_install() {
             config_webBasePath=$(gen_random_string 24)
             config_username=$(gen_random_string 12)
             config_password=$(gen_random_string 20)
-            if command -v shuf >/dev/null 2>&1; then
-                config_port=$(shuf -i 1024-62000 -n 1)
+            if [[ -n "${HUZF_PANEL_PORT:-}" ]]; then
+                config_port=$(normalize_panel_port "$HUZF_PANEL_PORT") || {
+                    echo -e "${red}Invalid HUZF_PANEL_PORT; use a decimal port from 1024 through 65535.${plain}" >&2
+                    return 1
+                }
+                if ((config_port < 1024 || config_port > 65535)) || [[ "$config_port" == "2096" ]] || is_port_in_use "$config_port"; then
+                    echo -e "${red}HUZF_PANEL_PORT ${config_port} is reserved or already in use.${plain}" >&2
+                    return 1
+                fi
             else
-                config_port=$(( ( $(od -An -N2 -tu2 /dev/urandom | tr -d ' ') % 60977 ) + 1024 ))
+                config_port=$(select_random_panel_port) || {
+                    echo -e "${red}Could not find an available panel port.${plain}" >&2
+                    return 1
+                }
             fi
             "${xui_folder}/huzf" setting -username "$config_username" -password "$config_password" -port "$config_port" -webBasePath "$config_webBasePath" || return 1
             echo -e "${yellow}New username: ${config_username}${plain}"

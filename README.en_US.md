@@ -55,7 +55,21 @@ The panel translates inbound, client, routing and outbound settings into an Xray
 
 ## Deployment
 
-### 1. Linux one-liner (systemd / Alpine OpenRC)
+### 1. Alpine / Debian 13 native one-command install (no Docker)
+
+```sh
+curl -fLsS https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/setup-alpine-debian13.sh | sh
+```
+
+The script detects the public IPv4 used for access, creates an IP-SAN self-signed certificate, sets the Shanghai timezone and the root `@hzf` prompt, then completes the native panel installation. To specify the public host and panel port:
+
+```sh
+curl -fLsS https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/setup-alpine-debian13.sh | sh -s -- 203.0.113.10 20000
+```
+
+The certificate is self-signed; trust it manually on clients. This bootstrap supports fresh Alpine Linux / Debian 13 hosts and does not install Docker.
+
+### 2. General Linux native install
 
 ```bash
 bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.sh)
@@ -70,7 +84,7 @@ bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/install.s
 Install dir `/usr/local/huzf`, database `/etc/huzf/huzf.db`, logs `/var/log/huzf/`. On upgrade, the first start snapshots `/etc/x-ui/huzf.db` (or the older `x-ui.db`) into the new folder and retains the source.
 Supports Debian/Ubuntu, RHEL-family distributions (CentOS, AlmaLinux, Rocky Linux, Fedora), Arch-family distributions (Arch, Manjaro, Parabola), openSUSE with systemd, and Alpine with OpenRC. OpenWRT is not currently supported by the native installer.
 
-### 2. Docker one-liner
+### 3. Docker one-liner
 
 ```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/deploy/docker/install.sh)
