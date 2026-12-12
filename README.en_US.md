@@ -172,7 +172,8 @@ Only ports 2053 and 2096 are proxied. **Never proxy node ports.**
 | `huzf enable` / `disable` | Autostart |
 | `huzf log` / `banlog` | Panel / Fail2ban logs |
 | `huzf update` / `legacy` | Upgrade / switch version |
-| `huzf update-all-geofiles` | Update geo data |
+| `huzf update-all-geofiles` | Update all Geo data; reload Xray only, not the panel (Xray connections may briefly drop) |
+| `huzf update-all-geofiles --no-restart` | Update without reloading services; run `huzf restart-xray` later when ready |
 | `huzf install` / `uninstall` | Reinstall / uninstall |
 
 ---

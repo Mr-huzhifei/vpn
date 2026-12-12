@@ -174,7 +174,8 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/deploy/
 | `huzf enable` / `disable` | 开机自启开关 |
 | `huzf log` / `banlog` | 面板日志 / Fail2ban 日志 |
 | `huzf update` / `legacy` | 升级 / 切换历史版本 |
-| `huzf update-all-geofiles` | 更新全部 Geo 数据 |
+| `huzf update-all-geofiles` | 更新全部 Geo 数据，成功后只重载 Xray、不重启面板；Xray 连接可能短暂中断 |
+| `huzf update-all-geofiles --no-restart` | 更新但不重载服务；可稍后手动运行 `huzf restart-xray` |
 | `huzf install` / `uninstall` | 重装 / 卸载 |
 
 ---

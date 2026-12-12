@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. Versions follow Semantic Versioning.
 
+## [Unreleased]
+
+### Fixed
+- Debian native installation stages the expanded panel archive beside the install path instead of a potentially small `/tmp`, checks available disk space, and shows progress during archive validation and extraction.
+- Native installation uses the bundled Xray manifest, bounds fallback metadata requests, verifies and installs all six Geo assets, and reports systemd startup failures with service logs.
+- Geo updates now download to temporary files, preserve existing data on errors, report unchanged/failed downloads, and reload only Xray after all files succeed; `--no-restart` skips the reload.
+- Alpine/OpenRC Xray reload now signals the service PID instead of passing the PID-file path to `kill`.
+
 ## [v1.0.0] - 2026-12-04
 
 ### Changed

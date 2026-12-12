@@ -6,6 +6,8 @@ export XRAY_BINARY_PATH="/usr/local/huzf/bin/xray"
 pidfile="/run/huzf.pid"
 description="huzf Service"
 procname="huzf"
+extra_started_commands="reload"
+description_reload="Restart Xray without restarting the panel"
 depend() {
     need net
 }
@@ -13,7 +15,7 @@ start_pre(){
     cd /usr/local/huzf
 }
 reload() {
-  ebegin "Reloading ${RC_SVCNAME}"
-  kill -USR1  $pidfile
-  eend $?
+    ebegin "Reloading ${RC_SVCNAME}"
+    start-stop-daemon --signal USR1 --pidfile "$pidfile"
+    eend $?
 }

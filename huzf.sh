@@ -411,9 +411,15 @@ restart() {
 
 restart_xray() {
     if [[ $release == "alpine" ]]; then
-        rc-service huzf reload
+        rc-service huzf reload || {
+            LOGE "Failed to send the Xray restart signal. Check the huzf service logs."
+            return 1
+        }
     else
-        systemctl reload huzf
+        systemctl reload huzf || {
+            LOGE "Failed to send the Xray restart signal. Check the huzf service logs."
+            return 1
+        }
     fi
     LOGI "xray-core Restart signal sent successfully, Please check the log information to confirm whether xray restarted successfully"
     sleep 2
@@ -926,12 +932,57 @@ delete_ports() {
 }
 
 update_all_geofiles() {
-    update_geofiles "main"
-    update_geofiles "IR"
-    update_geofiles "RU"
+    local region
+    for region in main IR RU; do
+        update_geofiles "$region" || return 1
+    done
 }
 
+# Download beside the destination so an interrupted transfer cannot truncate
+# the active Geo file. Only non-empty existing files are sent with curl -z.
+update_geofile() (
+    local dat="$1" dat_source="$2" remote_file target temp_file http_code
+    local -a condition=()
+    remote_file="${dat%%_*}"
+    target="${xui_folder}/bin/${dat}.dat"
+    temp_file=$(mktemp "${target}.tmp.XXXXXX") || {
+        LOGE "${dat}.dat: could not create a temporary file."
+        return 1
+    }
+    trap 'rm -f -- "$temp_file"' EXIT
+    trap 'exit 1' HUP INT TERM
+
+    if [[ -s "$target" ]]; then
+        condition=(-z "$target")
+    fi
+    LOGI "Checking ${dat}.dat (download progress follows)..."
+    http_code=$(curl -fLR --show-error --progress-bar --connect-timeout 10 \
+        --max-time 90 -o "$temp_file" -w '%{http_code}\n' "${condition[@]}" \
+        "https://github.com/${dat_source}/releases/latest/download/${remote_file}.dat") || {
+        LOGE "${dat}.dat: download failed or timed out; the existing file was kept."
+        return 1
+    }
+    # curl may emit one write-out status per retry; use the final attempt.
+    http_code="${http_code##*$'\n'}"
+
+    if [[ "$http_code" == "304" && -s "$target" ]]; then
+        LOGI "${dat}.dat: already up to date."
+        return 0
+    fi
+    if [[ "$http_code" != "200" || ! -s "$temp_file" ]]; then
+        LOGE "${dat}.dat: invalid or empty download (HTTP ${http_code}); the existing file was kept."
+        return 1
+    fi
+    chmod 644 "$temp_file" && mv -f -- "$temp_file" "$target" || {
+        LOGE "${dat}.dat: could not install the downloaded file."
+        return 1
+    }
+    LOGI "${dat}.dat: updated successfully."
+)
+
 update_geofiles() {
+    local dat_source dat
+    local -a dat_files
     case "${1}" in
         "main")
             dat_files=(geoip geosite)
@@ -945,13 +996,37 @@ update_geofiles() {
             dat_files=(geoip_RU geosite_RU)
             dat_source="runetfreedom/russia-v2ray-rules-dat"
             ;;
+        *)
+            LOGE "Unknown Geo dataset: $1"
+            return 1
+            ;;
     esac
+    mkdir -p "${xui_folder}/bin" || return 1
     for dat in "${dat_files[@]}"; do
-        # Remove suffix for remote filename (e.g., geoip_IR -> geoip)
-        remote_file="${dat%%_*}"
-        curl -fLRo ${xui_folder}/bin/${dat}.dat -z ${xui_folder}/bin/${dat}.dat \
-            https://github.com/${dat_source}/releases/latest/download/${remote_file}.dat
+        update_geofile "$dat" "$dat_source" || return 1
     done
+}
+
+update_geo_and_reload() {
+    local dataset="$1" no_restart="${2:-}"
+    if [[ "$dataset" == "all" ]]; then
+        update_all_geofiles || {
+            LOGE "Some Geo files failed to update. No service was restarted. Fix the errors and retry."
+            return 1
+        }
+    else
+        update_geofiles "$dataset" || {
+            LOGE "Some Geo files failed to update. No service was restarted. Fix the errors and retry."
+            return 1
+        }
+    fi
+
+    if [[ "$no_restart" == "--no-restart" ]]; then
+        LOGI "Geo files checked successfully. No service was restarted. Run 'huzf restart-xray' when ready to load them."
+        return 0
+    fi
+    LOGI "Geo files checked successfully. Restarting only Xray, not the panel. Connections routed through Xray may disconnect."
+    restart_xray 0
 }
 
 update_geo() {
@@ -965,30 +1040,24 @@ update_geo() {
     case "$choice" in
         0)
             show_menu
+            return
             ;;
         1)
-            update_geofiles "main"
-            echo -e "${green}Loyalsoldier datasets have been updated successfully!${plain}"
-            restart
+            update_geo_and_reload "main"
             ;;
         2)
-            update_geofiles "IR"
-            echo -e "${green}chocolate4u datasets have been updated successfully!${plain}"
-            restart
+            update_geo_and_reload "IR"
             ;;
         3)
-            update_geofiles "RU"
-            echo -e "${green}runetfreedom datasets have been updated successfully!${plain}"
-            restart
+            update_geo_and_reload "RU"
             ;;
         4)
-            update_all_geofiles
-            echo -e "${green}All geo files have been updated successfully!${plain}"
-            restart
+            update_geo_and_reload "all"
             ;;
         *)
             echo -e "${red}Invalid option. Please select a valid number.${plain}\n"
             update_geo
+            return
             ;;
     esac
 
@@ -2206,7 +2275,8 @@ show_usage() {
 │  ${blue}huzf log${plain}                   - Check logs                       │
 │  ${blue}huzf banlog${plain}                - Check Fail2ban ban logs          │
 │  ${blue}huzf update${plain}                - Update                           │
-│  ${blue}huzf update-all-geofiles${plain}   - Update all geo files             │
+│  ${blue}huzf update-all-geofiles${plain}   - Update Geo files (reload Xray)   │
+│  ${blue}--no-restart${plain} skips Xray reload after Geo update           │
 │  ${blue}huzf legacy${plain}                - Legacy version                   │
 │  ${blue}huzf install${plain}               - Install                          │
 │  ${blue}huzf uninstall${plain}             - Uninstall                        │
@@ -2388,7 +2458,11 @@ if [[ $# > 0 ]]; then
             check_install 0 && uninstall 0
             ;;
         "update-all-geofiles")
-            check_install 0 && update_all_geofiles 0 && restart 0
+            if [[ $# -gt 2 || ( $# -eq 2 && "$2" != "--no-restart" ) ]]; then
+                LOGE "Usage: huzf update-all-geofiles [--no-restart]"
+                exit 1
+            fi
+            check_install 0 && update_geo_and_reload "all" "${2:-}"
             ;;
         *) show_usage ;;
     esac

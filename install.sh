@@ -60,15 +60,29 @@ fetch_text() {
     local url="$1"
     local final_url
     final_url=$(mirror_url "$url")
-    if curl --fail --location --silent --show-error --connect-timeout 15 --max-time 60 --retry 2 --retry-delay 2 "$final_url"; then
+    echo -e "${yellow}Fetching metadata (IPv4, 30-second request limit): ${final_url}${plain}" >&2
+    if curl --ipv4 --fail --location --silent --show-error --connect-timeout 10 --max-time 30 --retry 1 --retry-delay 2 "$final_url"; then
         return 0
     fi
     if [[ "$final_url" != "$url" ]]; then
-        echo -e "${yellow}Mirror fetch failed; retrying GitHub directly...${plain}" >&2
-        curl --fail --location --silent --show-error --connect-timeout 15 --max-time 60 --retry 2 --retry-delay 2 "$url"
+        echo -e "${yellow}Mirror metadata fetch failed; retrying GitHub directly once...${plain}" >&2
+        curl --ipv4 --fail --location --silent --show-error --connect-timeout 10 --max-time 30 --retry 1 --retry-delay 2 "$url"
         return $?
     fi
     return 1
+}
+
+# Prefer the Xray manifest shipped in the already-downloaded panel package so
+# installation does not depend on a second silent GitHub metadata request.
+load_xray_manifest() {
+    local bundled_manifest="$1" remote_url="$2"
+    if [[ -s "$bundled_manifest" ]]; then
+        echo -e "${green}Using bundled Xray version manifest: $bundled_manifest${plain}" >&2
+        cat "$bundled_manifest"
+        return $?
+    fi
+    echo -e "${yellow}Bundled Xray manifest is missing; fetching the remote manifest with a 30-second limit.${plain}" >&2
+    fetch_text "$remote_url"
 }
 
 # 带进度与重试的下载函数，失败返回非零。
@@ -463,8 +477,9 @@ install_xray_kernel() {
         return 0
     fi
 
+    echo -e "${yellow}Checking Xray kernel installation...${plain}"
     local xray_manifest
-    xray_manifest=$(fetch_text "$version_manifest") || {
+    xray_manifest=$(load_xray_manifest "$xui_folder/xray-version-list.json" "$version_manifest") || {
         echo -e "${red}Failed to read Xray version manifest: ${version_manifest}${plain}"
         return 1
     }
@@ -1243,6 +1258,73 @@ config_after_install() {
     ${xui_folder}/huzf migrate
 }
 
+# Keep the extracted archive on the installation filesystem. Debian often uses
+# a size-limited tmpfs for /tmp, while the compressed panel archive expands to
+# more than 200 MB. GNU tar checkpoints also keep long scans visible over SSH;
+# BusyBox tar on Alpine uses its regular command for compatibility.
+check_install_space() {
+    local target="$1" available_kb required_kb=$((300 * 1024))
+    available_kb=$(df -Pk "$target" | awk 'NR == 2 {print $4}') || return 1
+    if [[ ! "$available_kb" =~ ^[0-9]+$ ]]; then
+        echo -e "${red}Could not determine free space on the filesystem containing $target.${plain}" >&2
+        return 1
+    fi
+    if (( available_kb < required_kb )); then
+        echo -e "${red}Not enough free space on the installation filesystem: ${available_kb} KiB available, at least ${required_kb} KiB required for the panel package and Xray.${plain}" >&2
+        return 1
+    fi
+    echo -e "${green}Installation filesystem has $((available_kb / 1024)) MiB free; staging requires at least 300 MiB.${plain}"
+}
+
+tar_with_progress() {
+    if [[ "$release" != "alpine" ]] && tar --help 2>&1 | grep -q -- '--checkpoint'; then
+        tar --checkpoint=32768 --checkpoint-action=dot "$@"
+    else
+        tar "$@"
+    fi
+}
+
+# Fail loudly if the release bundle is missing Geo data or installation cannot copy it.
+verify_geo_assets() {
+    local bin_dir="$1" file
+    local -a geo_files=(
+        geoip.dat geosite.dat
+        geoip_IR.dat geosite_IR.dat
+        geoip_RU.dat geosite_RU.dat
+    )
+    for file in "${geo_files[@]}"; do
+        if [[ ! -s "$bin_dir/$file" ]]; then
+            echo -e "${red}Required Geo asset is missing or empty: $bin_dir/$file${plain}" >&2
+            return 1
+        fi
+    done
+}
+
+install_geo_assets() {
+    local source_bin="$1" target_bin="$2" file
+    local -a geo_files=(
+        geoip.dat geosite.dat
+        geoip_IR.dat geosite_IR.dat
+        geoip_RU.dat geosite_RU.dat
+    )
+    verify_geo_assets "$source_bin" || return 1
+    mkdir -p "$target_bin" || {
+        echo -e "${red}Could not create Geo asset directory: $target_bin${plain}" >&2
+        return 1
+    }
+    for file in "${geo_files[@]}"; do
+        mv -f "$source_bin/$file" "$target_bin/$file" || {
+            echo -e "${red}Failed to install $file from $source_bin to $target_bin${plain}" >&2
+            return 1
+        }
+    done
+    verify_geo_assets "$target_bin" || return 1
+    echo -e "${green}Verified Geo assets installed in $target_bin:${plain}"
+    ls -lh "$target_bin/geoip.dat" "$target_bin/geosite.dat" \
+        "$target_bin/geoip_IR.dat" "$target_bin/geosite_IR.dat" \
+        "$target_bin/geoip_RU.dat" "$target_bin/geosite_RU.dat"
+}
+
 install_huzf() {
     local install_root
     local manifest_url="https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/version.json"
@@ -1256,6 +1338,7 @@ install_huzf() {
     install_root=$(dirname "$xui_folder")
     mkdir -p "$install_root" "$xui_folder"
     cd "$install_root" || exit 1
+    check_install_space "$install_root" || exit 1
 
     if ! command -v jq >/dev/null 2>&1; then
         echo -e "${red}jq is required to read the panel version manifest.${plain}"
@@ -1302,7 +1385,8 @@ install_huzf() {
         echo -e "${yellow}  HUZF_GITHUB_MIRROR=https://ghfast.top/ bash install.sh${plain}"
         exit 1
     fi
-    if [[ ! -s "$archive" ]] || ! tar -tzf "$archive" > "$archive.contents"; then
+    echo -e "${yellow}Validating release archive entries (progress dots may appear)...${plain}"
+    if [[ ! -s "$archive" ]] || ! tar_with_progress -tzf "$archive" > "$archive.contents"; then
         rm -f "$archive" "$archive.contents"
         echo -e "${red}Downloaded panel package is empty or not a valid gzip tar archive.${plain}" >&2
         exit 1
@@ -1321,7 +1405,8 @@ install_huzf() {
         echo -e "${red}Panel package does not contain the huzf application binary.${plain}" >&2
         exit 1
     fi
-    if ! tar -tvzf "$archive" > "$archive.verbose"; then
+    echo -e "${yellow}Checking archive file types before extraction (progress dots may appear)...${plain}"
+    if ! tar_with_progress -tvzf "$archive" > "$archive.verbose"; then
         rm -f "$archive" "$archive.contents" "$archive.verbose"
         echo -e "${red}Could not list the downloaded panel package.${plain}" >&2
         exit 1
@@ -1341,13 +1426,19 @@ install_huzf() {
             exit 1
         fi
     fi
-    package_dir=$(mktemp -d) || { rm -f "$archive"; echo -e "${red}Could not create a staging directory.${plain}" >&2; exit 1; }
-    if ! tar -zxf "$archive" -C "$package_dir" || [[ ! -f "$package_dir/huzf/huzf" || -L "$package_dir/huzf/huzf" ]]; then
+    package_dir=$(mktemp -d "$install_root/.huzf-package.XXXXXX") || { rm -f "$archive"; echo -e "${red}Could not create a staging directory on $install_root.${plain}" >&2; exit 1; }
+    echo -e "${yellow}Extracting validated panel package on the installation filesystem into $package_dir (progress dots may appear)...${plain}"
+    if ! tar_with_progress -zxf "$archive" -C "$package_dir" || [[ ! -f "$package_dir/huzf/huzf" || -L "$package_dir/huzf/huzf" ]]; then
         rm -rf "$package_dir"
         rm -f "$archive"
         echo -e "${red}Panel package extraction or staged binary validation failed.${plain}" >&2
         exit 1
     fi
+    verify_geo_assets "$package_dir/huzf/bin" || {
+        rm -rf "$package_dir"
+        rm -f "$archive"
+        exit 1
+    }
     rm -f "$archive"
     cli_temp="/usr/bin/huzf-temp.$$"
     if [[ ! -s "$package_dir/huzf/huzf.sh" ]]; then
@@ -1400,7 +1491,10 @@ install_huzf() {
         cp -f "$package_dir/huzf/huzf" "$xui_folder/huzf"
         cp -f "$package_dir/huzf/huzf.sh" "$xui_folder/huzf.sh"
         cp -f "$package_dir/huzf/huzf.service."* "$package_dir/huzf/huzf.rc" "$xui_folder/" 2>/dev/null || true
-        cp -a "$package_dir/huzf/bin/." "$xui_folder/bin/" 2>/dev/null || true
+        if ! install_geo_assets "$package_dir/huzf/bin" "$xui_folder/bin"; then
+            echo -e "${red}Geo asset installation failed; refusing to report a successful install.${plain}" >&2
+            exit 1
+        fi
         mkdir -p /usr/local/huzf/bin
         if [[ ! -e /usr/local/huzf/bin/xray ]]; then
             for candidate in "$xui_folder/bin/xray-linux-$(arch)" "$xui_folder/bin/xray-linux-arm"; do
@@ -1529,11 +1623,23 @@ install_huzf() {
 
         if [ "$service_installed" = true ]; then
             echo -e "${green}Setting up systemd unit...${plain}"
-            chown root:root ${xui_service}/huzf.service > /dev/null 2>&1
-            chmod 644 ${xui_service}/huzf.service > /dev/null 2>&1
-            systemctl daemon-reload
-            systemctl enable huzf
-            systemctl start huzf
+            chown root:root "${xui_service}/huzf.service" > /dev/null 2>&1 || exit 1
+            chmod 644 "${xui_service}/huzf.service" > /dev/null 2>&1 || exit 1
+            timeout 30s systemctl daemon-reload || {
+                echo -e "${red}systemctl daemon-reload failed or timed out.${plain}" >&2
+                exit 1
+            }
+            timeout 30s systemctl enable huzf || {
+                echo -e "${red}systemctl enable huzf failed or timed out.${plain}" >&2
+                exit 1
+            }
+            echo -e "${yellow}Starting huzf systemd service (90-second limit)...${plain}"
+            timeout 90s systemctl start huzf || {
+                echo -e "${red}systemctl start huzf failed or timed out; recent service logs follow.${plain}" >&2
+                timeout 10s systemctl status huzf --no-pager -l >&2 || true
+                timeout 10s journalctl -u huzf -n 80 --no-pager >&2 || true
+                exit 1
+            }
         else
             echo -e "${red}Failed to install huzf.service file${plain}"
             exit 1
