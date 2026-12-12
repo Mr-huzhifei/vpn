@@ -13,23 +13,29 @@ import (
 func RedirectMiddleware(basePath string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// Redirect from old '/xui' path to '/panel'
-		redirects := map[string]string{
-			"panel/API": "panel/api",
-			"xui/API":   "panel/api",
-			"xui":       "panel",
+		redirects := []struct {
+			from string
+			to   string
+		}{
+			{from: "panel/API", to: "panel/api"},
+			{from: "xui/API", to: "panel/api"},
+			{from: "xui", to: "panel"},
 		}
 
-		path := c.Request.URL.Path
-		for from, to := range redirects {
-			from, to = basePath+from, basePath+to
-
-			if strings.HasPrefix(path, from) {
-				newPath := to + path[len(from):]
-
-				c.Redirect(http.StatusMovedPermanently, newPath)
-				c.Abort()
-				return
+		requestPath := c.Request.URL.Path
+		for _, redirect := range redirects {
+			from, to := basePath+redirect.from, basePath+redirect.to
+			if requestPath != from && !strings.HasPrefix(requestPath, from+"/") {
+				continue
 			}
+
+			newPath := to + requestPath[len(from):]
+			if query := c.Request.URL.RawQuery; query != "" {
+				newPath += "?" + query
+			}
+			c.Redirect(http.StatusMovedPermanently, newPath)
+			c.Abort()
+			return
 		}
 
 		c.Next()

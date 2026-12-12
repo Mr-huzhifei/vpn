@@ -75,5 +75,5 @@ systemctl reload caddy
 | 现象 | 处理 |
 | :--- | :--- |
 | 证书申请失败 | `journalctl -u caddy -n 50`；检查域名解析与 80/443 |
-| 502 | 容器未运行或端口冲突，`docker compose ps`、`ss -tlnp \| grep 2053` |
+| 502 | 容器未运行或端口冲突，`docker compose ps`；核对数据库实际 panel port/base path 与反代目标 |
 | 订阅路径 404 | 确认订阅已启用，且路径未被面板根路径占用 |

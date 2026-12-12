@@ -151,6 +151,7 @@ fi
 # Accept a public IPv4 address or DNS hostname; reject shell/config metacharacters.
 case "$PANEL_HOST" in
     *[!A-Za-z0-9.-]*) die "Use a DNS hostname or IPv4 address (IPv6 is not supported by this bootstrap)." ;;
+    .*|*.|*..*) die "Invalid DNS hostname: $PANEL_HOST" ;;
 esac
 case "$PANEL_HOST" in
     *.*) ;;

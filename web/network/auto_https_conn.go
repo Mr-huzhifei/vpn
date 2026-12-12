@@ -19,6 +19,7 @@ type AutoHttpsConn struct {
 
 	firstBuf []byte
 	bufStart int
+	firstErr error
 
 	readRequestOnce sync.Once
 }
@@ -35,7 +36,8 @@ func (c *AutoHttpsConn) readRequest() bool {
 	c.firstBuf = make([]byte, 2048)
 	n, err := c.Conn.Read(c.firstBuf)
 	c.firstBuf = c.firstBuf[:n]
-	if err != nil {
+	c.firstErr = err
+	if n == 0 && err != nil {
 		return false
 	}
 	reader := bytes.NewReader(c.firstBuf)
@@ -70,7 +72,14 @@ func (c *AutoHttpsConn) Read(buf []byte) (int, error) {
 		if c.bufStart >= len(c.firstBuf) {
 			c.firstBuf = nil
 		}
-		return n, nil
+		if n > 0 {
+			return n, nil
+		}
+	}
+	if c.firstErr != nil {
+		err := c.firstErr
+		c.firstErr = nil
+		return 0, err
 	}
 
 	return c.Conn.Read(buf)

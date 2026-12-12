@@ -193,8 +193,10 @@ done
 
 if [ "$PANEL_PATH" = / ]; then access_path=/; else access_path="${PANEL_PATH%/}/"; fi
 if [ "$DOMAIN" = ":80" ]; then
-    info "已按纯 HTTP 模式反代，访问 http://服务器IP${access_path}"
+    PANEL_URL="http://服务器IP${access_path}"
+    info "已按纯 HTTP 模式反代，访问 ${PANEL_URL}"
 else
+    PANEL_URL="https://${DOMAIN}${access_path}"
     info "等待 Caddy 签发证书（首次通常 10~60 秒）..."
     ok=0
     for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
@@ -211,7 +213,7 @@ fi
 cat <<EOF
 
 部署完成。
-  面板：${DOMAIN%:80}${access_path}（新数据库凭据如有变更，已在上方显示，仅显示一次）
+  面板：${PANEL_URL}（新数据库凭据如有变更，已在上方显示，仅显示一次）
 ${SUB_DOMAIN:+  订阅：https://${SUB_DOMAIN}/sub/<subId>
 }  入站节点端口：编辑 ${INSTALL_DIR}/docker-compose.yml 的 ports 追加 "端口:端口"，再 docker compose up -d
   2053/2096 只绑定 127.0.0.1，公网只能经 80/443 反代进入

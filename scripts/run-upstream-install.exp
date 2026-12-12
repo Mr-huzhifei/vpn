@@ -7,7 +7,9 @@ if {$argc != 6} {
     exit 64
 }
 lassign $argv install_script run_script panel_host cert_file key_file panel_port
-spawn -noecho script -q -c [list "bash $run_script $install_script"] /dev/null
+# Expect already allocates a PTY; keep installer paths as separate argv values
+# rather than reparsing a shell command string through script(1).
+spawn -noecho bash $run_script $install_script
 
 set answered_port 0
 set answered_port_value 0

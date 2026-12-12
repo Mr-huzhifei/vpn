@@ -410,7 +410,11 @@ restart() {
 }
 
 restart_xray() {
-    systemctl reload huzf
+    if [[ $release == "alpine" ]]; then
+        rc-service huzf reload
+    else
+        systemctl reload huzf
+    fi
     LOGI "xray-core Restart signal sent successfully, Please check the log information to confirm whether xray restarted successfully"
     sleep 2
     show_xray_status

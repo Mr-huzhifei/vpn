@@ -12,6 +12,8 @@ services:
     environment:
       TZ: ${TZ:-Asia/Shanghai}
       XRAY_VMESS_AEAD_FORCED: "false"
+      HUZF_ENABLE_FAIL2BAN: "false"
+      HUZF_ENABLE_FAIL2BAN: "false"
     tty: true
     network_mode: host
     restart: unless-stopped
