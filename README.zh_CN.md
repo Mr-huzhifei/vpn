@@ -68,7 +68,7 @@ curl -fLsS https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/setup-alpine-d
 curl -fLsS https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/setup-alpine-debian13.sh | sh -s -- 203.0.113.10 20000
 ```
 
-自签证书需在客户端接受告警或导入 `/root/cert/<主机>/fullchain.pem`。脚本仅支持全新 Alpine Linux / Debian 13，不安装 Docker。
+自签证书需在客户端接受告警或导入 `/root/cert/<主机>/fullchain.pem`。脚本仅支持全新 Alpine Linux / Debian 13，不安装 Docker；交互式 SSH 安装完成后会进入 root BusyBox `ash` 登录 shell，输入 `exit` 返回。
 
 ### 二、通用 Linux 原生安装
 

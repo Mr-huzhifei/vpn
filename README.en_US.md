@@ -67,7 +67,7 @@ The script detects the public IPv4 used for access, creates an IP-SAN self-signe
 curl -fLsS https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/setup-alpine-debian13.sh | sh -s -- 203.0.113.10 20000
 ```
 
-The certificate is self-signed; trust it manually on clients. This bootstrap supports fresh Alpine Linux / Debian 13 hosts and does not install Docker.
+The certificate is self-signed; trust it manually on clients. This bootstrap supports fresh Alpine Linux / Debian 13 hosts and does not install Docker. From an interactive SSH terminal, it opens a root BusyBox `ash` login shell when installation completes; type `exit` to return.
 
 ### 2. General Linux native install
 

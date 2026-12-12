@@ -43,7 +43,7 @@ curl -fLsS https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/setup-alpine-d
    - `/root/cert/<主机>/fullchain.pem`
    - `/root/cert/<主机>/privkey.pem`
 6. 下载并执行原生 `install.sh`，通过环境变量自动配置随机凭据、随机可用面板端口、根路径和证书；
-7. 注册 OpenRC / systemd 服务，最后打印完整访问地址。
+7. 注册 OpenRC / systemd 服务，最后打印完整访问地址；若从 SSH 交互终端运行，随后进入 root 的 BusyBox `ash` 登录 shell，输入 `exit` 返回原终端。
 
 ## 提示符配置
 

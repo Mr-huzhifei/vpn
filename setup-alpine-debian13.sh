@@ -208,10 +208,10 @@ The certificate is self-signed and will trigger a browser trust warning until
 it is manually trusted on client devices. X.509 has no infinite-validity mode;
 this certificate is valid for approximately 100 years.
 
-Starting the upstream installer now. Its prompts will be answered to:
-  - use a random panel port${PANEL_PORT:+, or the requested port $PANEL_PORT};
-  - select the pre-generated self-signed certificate;
-  - apply the certificate to the panel.
+Starting the native panel installer in noninteractive bootstrap mode.
+  - panel host: $PANEL_HOST
+  - panel port: ${PANEL_PORT:-random available port}
+  - self-signed certificate: $CERT_FILE
 EOF
 
 TEMP_INSTALL_DIR=$(mktemp -d /tmp/huzf-bootstrap.XXXXXX)
@@ -242,4 +242,12 @@ fi
 log "Installation finished. The panel URL, credentials, certificate and prompt configuration are ready."
 rm -rf "$TEMP_INSTALL_DIR"
 trap - EXIT HUP INT TERM
+if [ -r /dev/tty ] && [ -w /dev/tty ]; then
+    if command -v ash >/dev/null 2>&1; then
+        exec ash -l </dev/tty
+    else
+        exec busybox ash -l </dev/tty
+    fi
+fi
+log "No interactive TTY; open a new root login shell to use the configured prompt."
 exit 0
