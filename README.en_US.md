@@ -134,7 +134,7 @@ Only ports 2053 and 2096 are proxied. **Never proxy node ports.**
 | Variable | Default | Description |
 | :--- | :--- | :--- |
 | `TZ` | `Asia/Shanghai` | Container timezone |
-| `HUZF_ENABLE_FAIL2BAN` | Image entrypoint `true`; project Compose and one-click scripts set `false` | Starts Fail2ban; host firewall operations require `NET_ADMIN`; legacy `XUI_ENABLE_FAIL2BAN` remains supported |
+| `HUZF_ENABLE_FAIL2BAN` | Default `false`; image entrypoint, Compose, and deployment scripts keep it disabled | Starts only the Fail2ban daemon; the image does not define the `3x-ipl` jail, which requires jail/filter/action configuration; legacy `XUI_ENABLE_FAIL2BAN` remains supported |
 | `HUZF_DB_FOLDER` | `/etc/huzf` | Database directory, file `huzf.db`; legacy `XUI_DB_FOLDER` is supported |
 | `HUZF_LOG_FOLDER` | `/var/log/huzf` | Log directory; legacy `XUI_LOG_FOLDER` is supported |
 | `HUZF_BIN_FOLDER` | `bin/` beside executable; `/app/bin` in Docker | Xray config and geo data; legacy `XUI_BIN_FOLDER` is supported |

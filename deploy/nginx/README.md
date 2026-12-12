@@ -86,7 +86,7 @@ certbot --nginx -d panel.example.com --agree-tos -m you@example.com --redirect
 
 | 现象 | 处理 |
 | :--- | :--- |
-| 502 Bad Gateway | `docker compose ps` 看容器；`curl -I http://127.0.0.1:2053/` |
+| 502 Bad Gateway | `docker compose ps` 看容器；查询实际 panel scheme/port/base path 后用 GET 探测（原生设置可能不是 `http://127.0.0.1:2053/`） |
 | 面板不断重连 | 检查 WebSocket 头是否透传 |
 | 证书申请失败 | 确认 DNS 解析、80 端口、安全组 |
 | 订阅 404 | 确认面板设置中订阅已启用，端口为 2096 |

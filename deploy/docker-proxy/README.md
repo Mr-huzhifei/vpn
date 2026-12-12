@@ -70,6 +70,6 @@ HUZF_EMAIL=you@example.com \
 | 现象 | 处理 |
 | :--- | :--- |
 | 证书签不下来 | `docker compose logs -f caddy`；检查 DNS、80/443、安全组 |
-| 502 | `docker compose ps`；`curl -I http://127.0.0.1:2053/` |
+| 502 | `docker compose ps`；查询当前 panel port/base path/TLS 设置后，对实际 URL 执行 GET 检查（不要固定 HEAD `:2053/`） |
 | 节点连不上 | 是否在 `ports` 里映射了该端口并 `up -d` |
 | 面板重置 | `docker compose down`，备份后删除 `huzf/db`，再 `up -d` |

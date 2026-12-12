@@ -46,7 +46,8 @@ docker compose up -d
 验证：
 
 ```bash
-curl -s http://127.0.0.1:2053/ | head -5
+# 用部署输出的实际 scheme、端口、路径做 GET 请求；一键部署可能已随机化这些值
+curl -k -sS -o /dev/null -w '%{http_code}\n' '<实际面板 URL>'
 docker compose ps
 ```
 
@@ -124,6 +125,6 @@ docker compose ps
 | 现象 | 处理 |
 | :--- | :--- |
 | 节点连不上 | `ss -tlnp \| grep 入站端口` 确认 Xray 监听；检查宝塔与云厂商安全组 |
-| 反代 502 | `docker compose ps` 确认容器运行；`curl -s http://127.0.0.1:2053/` 是否返回 HTML |
+| 反代 502 | `docker compose ps`；检查安装输出的实际 scheme、端口、根路径，并用 GET 探测该 URL |
 | 端口被占用 | 入站端口与宿主机服务冲突，换端口或停掉冲突服务 |
 | 想重置面板 | `docker compose down && rm -rf db && docker compose up -d`（会丢失数据，先备份） |

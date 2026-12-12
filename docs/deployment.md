@@ -71,8 +71,8 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/deploy/
 ```bash
 git clone https://github.com/Mr-huzhifei/vpn.git
 cd vpn
-docker compose up -d          # 使用 ghcr.io/mr-huzhifei/vpn
-docker compose up -d --build  # 本地构建
+docker compose pull && docker compose up -d --no-build  # 拉取并运行 GHCR 镜像
+docker compose up -d --build                           # 本地构建
 ```
 
 ### docker run
@@ -212,7 +212,7 @@ cp -a db "db.backup.$(date +%Y%m%d-%H%M%S)"
 | :--- | :--- |
 | Xray 启动报 `failed to open geoip.dat` | 确认 `XRAY_LOCATION_ASSET` 指向 `/app/bin`，且该目录存在 `geoip.dat` |
 | 面板能开但数据为空 | 检查 `db/` 挂载路径；确认 `huzf.db` 是否在预期目录 |
-| 反代 502 | `docker compose ps`、`curl -I http://127.0.0.1:2053/` |
+| 反代 502 | `docker compose ps`；检查实际 scheme/port/base path 并使用 GET 探测，而非固定 HEAD `:2053/` |
 | 面板频繁重连 | 反代未透传 WebSocket 头 |
 | 节点连不上 | Xray 是否监听该端口；防火墙与云安全组是否放行 |
 | 证书申请失败 | 域名解析、80 端口、云厂商安全组 |

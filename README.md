@@ -138,7 +138,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Mr-huzhifei/vpn/main/deploy/
 | 变量名 | 默认值 | 说明 |
 | :--- | :--- | :--- |
 | `TZ` | `Asia/Shanghai`（compose 中设置） | 容器时区 |
-| `HUZF_ENABLE_FAIL2BAN` | 镜像入口默认 `true`；项目 Compose 与一键脚本显式关闭 | 容器内启动 Fail2ban；操作宿主机防火墙需 `NET_ADMIN` 能力；兼容旧变量 `XUI_ENABLE_FAIL2BAN` |
+| `HUZF_ENABLE_FAIL2BAN` | 默认 `false`；镜像入口、Compose 和部署脚本均关闭 | 只启动 Fail2ban daemon；镜像不含 `3x-ipl` jail，启用封禁还需自行配置 jail/filter/action；兼容旧变量 `XUI_ENABLE_FAIL2BAN` |
 | `HUZF_DB_FOLDER` | `/etc/huzf` | 数据库目录，文件名为 `huzf.db`；旧变量 `XUI_DB_FOLDER` 仍兼容 |
 | `HUZF_LOG_FOLDER` | `/var/log/huzf` | 日志目录；旧变量 `XUI_LOG_FOLDER` 仍兼容 |
 | `HUZF_BIN_FOLDER` | 可执行文件同级 `bin/`；Docker 为 `/app/bin` | Xray 配置与 Geo 数据目录；旧变量 `XUI_BIN_FOLDER` 仍兼容 |

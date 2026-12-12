@@ -155,7 +155,11 @@ cat <<EOF
   面板地址：${PANEL_SCHEME}://<服务器IP>:${PANEL_PORT}${HEALTH_PATH}
   新数据库凭据如有变更，已在上方显示（仅显示一次）
   数据库：  ${INSTALL_DIR}/db/huzf.db
-  管理命令：cd ${INSTALL_DIR} && docker compose logs -f | stop | restart | down
+  常用命令：
+    cd ${INSTALL_DIR} && docker compose logs -f
+    cd ${INSTALL_DIR} && docker compose stop
+    cd ${INSTALL_DIR} && docker compose restart
+    cd ${INSTALL_DIR} && docker compose down
 
 安全建议：
   1. 面板设置里修改账号密码并开启 2FA；
